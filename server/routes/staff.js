@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const { auth, requireRole, ROLES } = require("../middleware/auth");
 const c = require("../controllers/staff");
+const k = require("../controllers/compliance");
 
 router.use(auth);
 
@@ -20,5 +21,19 @@ router.get("/users", requireRole(...ROLES.MANAGE), c.listUsers);
 router.post("/users", requireRole(...ROLES.MANAGE), c.createUser);
 router.put("/users/:id", requireRole(...ROLES.MANAGE), c.updateUser);
 router.delete("/users/:id", requireRole(...ROLES.MANAGE), c.deleteUser);
+
+// compliance admin: grievances, policy pages, officer / SRB settings, monthly reports (master admin / sub admin)
+const M = requireRole(...ROLES.MANAGE);
+router.get("/grievances", M, k.listGrievances);
+router.get("/grievance-stats", M, k.grievanceStats);
+router.get("/grievances/:id", M, k.getGrievance);
+router.put("/grievances/:id", M, k.updateGrievance);
+router.get("/pages", M, k.listPages);
+router.put("/pages/:slug", M, k.savePage);
+router.get("/settings", M, k.getSettings);
+router.put("/settings", M, k.saveSettings);
+router.get("/reports", M, k.listReports);
+router.post("/reports/generate", M, k.generateReport);
+router.put("/reports/:month", M, k.saveReport);
 
 module.exports = router;

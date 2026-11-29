@@ -31,3 +31,9 @@ export const getLive = async () => {
   return (d?.liveStreams || d?.liveStream || []).filter((l) => l.active !== false);
 };
 export const getSlugs = async () => (await get("/public/slugs", 600))?.news || [];
+
+// ---- legal / compliance pages (content is written and published from the admin panel)
+export const getPolicyPage = async (slug) => (await get(`/public/pages/${slug}`, 120))?.page || null;
+export const getCompliance = async () => (await get("/public/compliance", 120)) || { officer: null, srb: null, contact: null };
+export const getReports = async () => (await get("/public/compliance/reports", 300))?.reports || [];
+export const getReport = async (month) => (await get(`/public/compliance/reports/${month}`, 300))?.report || null;

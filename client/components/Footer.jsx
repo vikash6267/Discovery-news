@@ -3,7 +3,7 @@ import Image from "next/image";
 import logo from "@/public/logo.png";
 import QrCode from "./QrCode";
 import { ICONS } from "./SocialIcons";
-import { SOCIAL, SITE_NAME, SITE_TAGLINE } from "@/lib/site";
+import { SOCIAL, SITE_NAME, SITE_TAGLINE, POLICY_LINKS } from "@/lib/site";
 
 export default function Footer() {
   return (
@@ -20,7 +20,6 @@ export default function Footer() {
             <Link href="/video" className="hover:text-white">वीडियो</Link>
             <Link href="/live-tv" className="hover:text-white">Live TV</Link>
             <Link href="/search" className="hover:text-white">खोजें</Link>
-            <Link href="/contact" className="hover:text-white">संपर्क / विज्ञापन</Link>
           </nav>
         </div>
 
@@ -40,6 +39,16 @@ export default function Footer() {
               );
             })}
           </div>
+        </div>
+      </div>
+      <div className="border-t border-white/10">
+        <div className="mx-auto max-w-7xl px-4 py-6">
+          <h2 className="mb-3 text-sm font-extrabold uppercase tracking-widest text-yellow-400">About &amp; Policies</h2>
+          <nav className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3 lg:grid-cols-4">
+            {POLICY_LINKS.map((l) => (
+              <Link key={l.href} href={l.href} className="hover:text-white">{l.label}</Link>
+            ))}
+          </nav>
         </div>
       </div>
       <div className="bg-neutral-950 py-3 text-center text-xs text-gray-500">

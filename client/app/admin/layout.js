@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Toaster } from "react-hot-toast";
 import {
   FaTachometerAlt, FaNewspaper, FaPlusCircle, FaClipboardCheck, FaUsers, FaListUl, FaAd, FaBroadcastTower,
-  FaPoll, FaImages, FaVideo, FaSignOutAlt, FaExternalLinkAlt, FaBars, FaAngleDoubleLeft, FaAngleDoubleRight, FaTimes,
+  FaPoll, FaImages, FaVideo, FaSignOutAlt, FaBalanceScale, FaFileAlt, FaShieldAlt, FaExternalLinkAlt, FaBars, FaAngleDoubleLeft, FaAngleDoubleRight, FaTimes,
 } from "react-icons/fa";
 import logo from "@/public/logo.png";
 import { getSession, clearSession, api, ROLE_LABELS, isEditorial, isManager } from "@/lib/admin";
@@ -36,6 +36,14 @@ const GROUPS = [
     ],
   },
   {
+    title: "कंप्लायंस",
+    items: [
+      { href: "/admin/grievances", label: "शिकायतें (Grievances)", icon: FaBalanceScale, show: (r) => isManager(r) },
+      { href: "/admin/pages", label: "About & Policy पेज", icon: FaFileAlt, show: (r) => isManager(r) },
+      { href: "/admin/compliance", label: "Officer, SRB, मासिक रिपोर्ट", icon: FaShieldAlt, show: (r) => isManager(r) },
+    ],
+  },
+  {
     title: "सेटिंग",
     items: [
       { href: "/admin/categories", label: "कैटेगरी", icon: FaListUl, show: (r) => isManager(r) },
@@ -47,7 +55,7 @@ const GROUPS = [
 const TITLES = [
   ["/admin/news/new", "नई खबर"], ["/admin/news", "खबरें"], ["/admin/review", "संपादकीय"], ["/admin/breaking", "ब्रेकिंग न्यूज़"],
   ["/admin/stories", "वेब स्टोरीज़"], ["/admin/videos", "वीडियो / Live"], ["/admin/polls", "पोल"], ["/admin/ads", "विज्ञापन"],
-  ["/admin/categories", "कैटेगरी"], ["/admin/users", "स्टाफ / रोल"], ["/admin", "डैशबोर्ड"],
+  ["/admin/categories", "कैटेगरी"], ["/admin/users", "स्टाफ / रोल"], ["/admin/grievances", "शिकायतें"], ["/admin/pages", "About & Policy पेज"], ["/admin/compliance", "Compliance"], ["/admin", "डैशबोर्ड"],
 ];
 
 export default function AdminLayout({ children }) {

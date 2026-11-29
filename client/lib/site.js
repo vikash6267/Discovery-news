@@ -19,3 +19,19 @@ export const SOCIAL = [
 
 // WhatsApp number for "send us a story" (digits with country code, e.g. 919876543210). Set in .env.local.
 export const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+
+// "About & Policies" – shown in the footer and in the mobile / ⋮ menu
+export const POLICY_LINKS = [
+  { label: "About Us", href: "/about-us" },
+  { label: "Contact Us", href: "/contact-us" },
+  { label: "Editorial Policy", href: "/editorial-policy" },
+  { label: "Grievance Redressal Policy", href: "/grievance-redressal-policy" },
+  { label: "Grievance Officer", href: "/grievance-officer" },
+  { label: "File a Complaint", href: "/file-a-complaint" },
+  { label: "Track Your Complaint", href: "/track-complaint" },
+  { label: "Terms & Conditions", href: "/terms-and-conditions" },
+  { label: "Copyright Policy", href: "/copyright-policy" },
+  { label: "Correction & Retraction Policy", href: "/correction-retraction-policy" },
+  { label: "Monthly Compliance Reports", href: "/compliance-reports" },
+  { label: "Advertise With Us", href: "/advertise-with-us" },
+];

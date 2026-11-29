@@ -1,4 +1,5 @@
 import { format } from "date-fns";
+import { POLICY_LINKS } from "./site";
 
 export const truncate = (text = "", words = 12) => {
   const w = String(text).split(" ");
@@ -78,6 +79,8 @@ export function buildNav(menu = []) {
     { label: "वेब स्टोरीज़", href: "/web-stories" },
     { label: "वीडियो", href: "/video" },
     { label: "Live TV", href: "/live-tv" },
+    { heading: "About & Policies" },
+    ...POLICY_LINKS,
   ];
   return { main, more };
 }

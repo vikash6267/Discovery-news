@@ -24,6 +24,8 @@ const contactSchema = new mongoose.Schema(
             required: true,
             trim: true,
         },
+        phone: { type: String, trim: true },
+        topic: { type: String, default: "contact" }, // contact | advertise
 
     },
     { timestamps: true }

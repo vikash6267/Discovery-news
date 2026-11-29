@@ -22,7 +22,7 @@ export default function AdSlot({ ads = [], type, className = "" }) {
     return (
       <div className={`${size} ${className} flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-white/60 p-3 text-center text-gray-400`}>
         <span className="text-[10px] font-bold uppercase tracking-widest">विज्ञापन</span>
-        <Link href="/contact" className="text-sm font-semibold text-gray-500 hover:text-red-600">
+        <Link href="/advertise-with-us" className="text-sm font-semibold text-gray-500 hover:text-red-600">
           अपना विज्ञापन यहाँ दें
         </Link>
       </div>

@@ -5,6 +5,8 @@ const News = require("../models/newsModel");
 const Category = require("../models/category");
 const SubCategory = require("../models/subCategory");
 const { PUBLIC_NEWS } = require("../utills/newsFilter");
+const compliance = require("../controllers/compliance");
+const { spamGuard, limiter } = require("../utills/spamGuard");
 
 const CARD_FIELDS = "title subtitle slug type images category subcategory location createdAt publish view tag";
 
@@ -75,5 +77,13 @@ router.get("/slugs", async (req, res) => {
   const items = await News.find(PUBLIC_NEWS).select("slug title publish updatedAt createdAt images").sort({ publish: -1 }).limit(1000).lean();
   res.json({ success: true, news: items });
 });
+
+// ---- compliance / legal pages ------------------------------------------------------
+router.post("/grievances", limiter(5), spamGuard, compliance.submitGrievance);
+router.post("/grievances/track", limiter(40), compliance.trackGrievance);
+router.get("/pages/:slug", compliance.getPage);
+router.get("/compliance", compliance.getPublicCompliance);
+router.get("/compliance/reports", compliance.listPublicReports);
+router.get("/compliance/reports/:month", compliance.getPublicReport);
 
 module.exports = router;

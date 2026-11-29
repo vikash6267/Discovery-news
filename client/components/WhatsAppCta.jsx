@@ -6,7 +6,7 @@ import { WHATSAPP_NUMBER } from "@/lib/site";
 export default function WhatsAppCta() {
   const href = WHATSAPP_NUMBER
     ? `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("नमस्कार MP Update, मेरी खबर/सूचना: ")}`
-    : "/contact";
+    : "/contact-us";
   const external = Boolean(WHATSAPP_NUMBER);
   const Tag = external ? "a" : Link;
 

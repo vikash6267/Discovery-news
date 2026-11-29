@@ -1,19 +1,21 @@
 const contactModel = require("../models/contactModel")
+const { clean } = require("../utills/spamGuard")
 
 const createContactCtrl = async (req, res) => {
     try {
-        const { name, email, location, message } = req.body;
-        if (!name || !email || !location || !message) {
+        const name = clean(req.body.name, 120), email = clean(req.body.email, 160), location = clean(req.body.location, 120);
+        const message = clean(req.body.message, 4000), phone = clean(req.body.phone, 20);
+        const topic = req.body.topic === "advertise" ? "advertise" : "contact";
+        if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || !location || !message) {
             return res.status(400).json({
                 success: false,
                 message: "Please Provide all fields"
             })
         }
-        const contact = await contactModel.create({ name, email, location, message });
+        const contact = await contactModel.create({ name, email, location, message, phone, topic });
         return res.status(201).json({
             success: true,
-            message: "Contact created successfully!",
-            contact
+            message: "Contact created successfully!"
         })
 
     } catch (error) {
