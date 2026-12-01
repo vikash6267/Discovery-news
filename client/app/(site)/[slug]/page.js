@@ -15,30 +15,45 @@ import { SITE_URL, SITE_NAME } from "@/lib/site";
 
 export const revalidate = 60;
 
+// SEO fields written in the admin panel (Meta title / description, focus keyword, keywords, canonical, share image, noindex).
+// Anything left empty falls back to the headline / first lines of the story.
+const seoOf = (news) => {
+  const seo = news.seo || {};
+  const tags = (news.tag || []).filter((t) => t !== "demo");
+  return {
+    title: seo.title || news.title,
+    description: seo.description || stripHtml(news.description).slice(0, 160),
+    keywords: [...new Set([seo.focusKeyword, ...(seo.keywords || []), ...tags].filter(Boolean))],
+    image: seo.ogImage || ogImageOf(news),
+    canonical: seo.canonical || `/${news.slug}`,
+    noindex: !!seo.noindex,
+  };
+};
+
 export async function generateMetadata({ params }) {
   const news = await getNewsBySlug(params.slug);
   if (!news) return { title: "खबर नहीं मिली", robots: { index: false } };
-  const description = stripHtml(news.description).slice(0, 160);
-  const image = ogImageOf(news);
+  const m = seoOf(news);
   return {
-    title: news.title,
-    description,
-    keywords: (news.tag || []).filter((t) => t !== "demo"),
-    alternates: { canonical: `/${news.slug}` },
+    title: m.title,
+    description: m.description,
+    keywords: m.keywords,
+    alternates: { canonical: m.canonical },
+    ...(m.noindex ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
       type: "article",
-      title: news.title,
-      description,
+      title: m.title,
+      description: m.description,
       url: `${SITE_URL}/${news.slug}`,
       siteName: SITE_NAME,
       locale: "hi_IN",
       publishedTime: news.publish || news.createdAt,
       section: news.category?.name,
-      tags: (news.tag || []).filter((t) => t !== "demo"),
+      tags: m.keywords,
       modifiedTime: news.updatedAt,
-      images: [{ url: image, width: 1200, height: 630, alt: news.title }],
+      images: [{ url: m.image, width: 1200, height: 630, alt: news.title }],
     },
-    twitter: { card: "summary_large_image", title: news.title, description, images: [image] },
+    twitter: { card: "summary_large_image", title: m.title, description: m.description, images: [m.image] },
   };
 }
 
@@ -58,8 +73,9 @@ export default async function ArticlePage({ params }) {
     "@context": "https://schema.org",
     "@type": "NewsArticle",
     headline: news.title,
-    description: stripHtml(news.description).slice(0, 200),
-    image: [ogImageOf(news)],
+    description: seoOf(news).description,
+    keywords: seoOf(news).keywords.join(", "),
+    image: [seoOf(news).image],
     datePublished: news.publish || news.createdAt,
     dateModified: news.updatedAt || news.publish || news.createdAt,
     inLanguage: "hi-IN",

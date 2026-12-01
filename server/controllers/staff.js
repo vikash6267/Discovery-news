@@ -30,8 +30,12 @@ exports.listNews = async (req, res) => {
     const me = req.account;
     const filter = {};
     if (!EDITORIAL.includes(me.role)) filter.$or = [{ submittedBy: me._id }, { author: me._id }];
+    else filter.$and = [{ $or: [{ status: { $ne: "draft" } }, { submittedBy: me._id }, { author: me._id }] }]; // drafts stay private to their writer
     if (status !== "all") {
-      if (status === "approved") {
+      if (status === "scheduled") {
+        filter.status = "approved";
+        filter.publish = { $gt: new Date() }; // approved, but going live at a future time
+      } else if (status === "approved") {
         filter.$and = [...(filter.$and || []), PUBLIC_NEWS];
       } else {
         filter.status = status;
@@ -65,7 +69,8 @@ exports.getNews = async (req, res) => {
     const n = await News.findById(req.params.id).lean();
     if (!n) return res.status(404).json({ success: false, message: "Not found" });
     const me = req.account;
-    if (!EDITORIAL.includes(me.role) && String(n.submittedBy || n.author) !== String(me._id)) {
+    const mine = String(n.submittedBy || n.author) === String(me._id);
+    if ((!EDITORIAL.includes(me.role) && !mine) || (n.status === "draft" && !mine)) {
       return res.status(403).json({ success: false, message: "Not your story" });
     }
     res.json({ success: true, news: { ...n, status: statusOf(n) } });
@@ -77,12 +82,14 @@ exports.getNews = async (req, res) => {
 // PUT /staff/news/:id/approve  (editorial roles)
 exports.approve = async (req, res) => {
   try {
+    const cur = await News.findById(req.params.id).select("publish");
+    if (!cur) return res.status(404).json({ success: false, message: "Not found" });
+    const keepSchedule = cur.publish && cur.publish > new Date(); // a time chosen by the writer / editor stays
     const n = await News.findByIdAndUpdate(
       req.params.id,
-      { status: "approved", active: true, approvedBy: req.account._id, approvedAt: new Date(), publish: new Date(), rejectReason: undefined },
+      { status: "approved", active: true, approvedBy: req.account._id, approvedAt: new Date(), publish: keepSchedule ? cur.publish : new Date(), rejectReason: undefined },
       { new: true }
     );
-    if (!n) return res.status(404).json({ success: false, message: "Not found" });
     res.json({ success: true, news: n });
   } catch (e) {
     res.status(500).json({ success: false, message: e.message });

@@ -74,7 +74,7 @@ router.get("/news/:slug", async (req, res) => {
 
 // GET /public/slugs -> for sitemap
 router.get("/slugs", async (req, res) => {
-  const items = await News.find(PUBLIC_NEWS).select("slug title publish updatedAt createdAt images").sort({ publish: -1 }).limit(1000).lean();
+  const items = await News.find({ $and: [PUBLIC_NEWS, { "seo.noindex": { $ne: true } }] }).select("slug title publish updatedAt createdAt images").sort({ publish: -1 }).limit(1000).lean();
   res.json({ success: true, news: items });
 });
 

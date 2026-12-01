@@ -8,7 +8,7 @@ import { fmtDate } from "@/lib/news";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { PageTitle, Card, Btn, StatusBadge, Empty, inputCls } from "@/components/admin/ui";
 
-const TABS = [["all", "सभी"], ["approved", "प्रकाशित"], ["pending", "समीक्षा में"], ["rejected", "अस्वीकृत"]];
+const TABS = [["all", "सभी"], ["draft", "ड्राफ्ट"], ["approved", "प्रकाशित"], ["scheduled", "शेड्यूल्ड"], ["pending", "समीक्षा में"], ["rejected", "अस्वीकृत"]];
 const LIMIT = 15;
 
 function NewsList() {
@@ -76,7 +76,7 @@ function NewsList() {
               <div className="min-w-0 flex-1">
                 <p className="font-bold leading-snug">{n.title}</p>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
-                  <StatusBadge status={n.status} />
+                  {n.status === "approved" && new Date(n.publish) > new Date() ? <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-700">शेड्यूल्ड · {fmtDate(n.publish)}</span> : <StatusBadge status={n.status} />}
                   <span>{n.category?.name}{n.subcategory?.name ? ` › ${n.subcategory.name}` : ""}</span>
                   <span>{fmtDate(n.createdAt)}</span>
                   {(n.submittedBy || n.author)?.name && <span>✍ {(n.submittedBy || n.author).name}</span>}
@@ -85,9 +85,9 @@ function NewsList() {
                 {n.status === "rejected" && n.rejectReason && <p className="mt-1 text-xs font-semibold text-red-600">कारण: {n.rejectReason}</p>}
               </div>
               <div className="flex flex-wrap gap-2">
-                {n.status === "approved" && <a href={`/${n.slug}`} target="_blank" className="rounded-lg bg-gray-200 px-3 py-1.5 text-sm font-bold hover:bg-gray-300">देखें</a>}
+                {n.status === "approved" && new Date(n.publish) <= new Date() && <a href={`/${n.slug}`} target="_blank" className="rounded-lg bg-gray-200 px-3 py-1.5 text-sm font-bold hover:bg-gray-300">देखें</a>}
                 <Link href={`/admin/news/${n._id}`} className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-bold text-white hover:bg-black">संपादित करें</Link>
-                {editorial && n.status !== "approved" && <Btn color="green" onClick={() => act(() => api(`/staff/news/${n._id}/approve`, { method: "PUT" }), "खबर प्रकाशित हो गई")}>अप्रूव</Btn>}
+                {editorial && n.status !== "approved" && n.status !== "draft" && <Btn color="green" onClick={() => act(() => api(`/staff/news/${n._id}/approve`, { method: "PUT" }), "खबर प्रकाशित हो गई")}>अप्रूव</Btn>}
                 {editorial && n.status === "approved" && <Btn color="gray" onClick={() => act(() => api(`/staff/news/${n._id}/unpublish`, { method: "PUT" }), "खबर हटाकर समीक्षा में भेजी")}>अनपब्लिश</Btn>}
                 {editorial && <Btn onClick={() => remove(n)}>हटाएँ</Btn>}
               </div>

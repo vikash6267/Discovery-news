@@ -60,12 +60,45 @@ export async function uploadImages(files) {
   return (data.images || []).map((i) => ({ url: i.secure_url || i.url, public_id: i.public_id || "" }));
 }
 
-export const slugify = (title) => {
-  const ascii = title
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .trim()
-    .replace(/\s+/g, "-")
-    .slice(0, 60);
-  return `${ascii || "news"}-${Date.now().toString(36)}`;
+// ---- slug: Hindi (Devanagari) or English title -> short readable English link ----------------------------
+// "भारत में नहीं आने देंगे" -> "bharat-mein-nahin-aane-dengay".  Uniqueness is guaranteed by the server
+// (if the slug already exists a number like -2 is added), so saving never fails because of a duplicate.
+const DEV_V = { अ: "a", आ: "aa", इ: "i", ई: "ee", उ: "u", ऊ: "oo", ऋ: "ri", ए: "e", ऐ: "ai", ओ: "o", औ: "au", ऑ: "o", ऍ: "e" };
+const DEV_M = { "ा": "aa", "ि": "i", "ी": "ee", "ु": "u", "ू": "oo", "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o", "ॅ": "e" };
+const DEV_C = {
+  क: "k", ख: "kh", ग: "g", घ: "gh", ङ: "n", च: "ch", छ: "chh", ज: "j", झ: "jh", ञ: "n", ट: "t", ठ: "th", ड: "d", ढ: "dh", ण: "n",
+  त: "t", थ: "th", द: "d", ध: "dh", न: "n", प: "p", फ: "f", ब: "b", भ: "bh", म: "m", य: "y", र: "r", ल: "l", व: "v", श: "sh", ष: "sh",
+  स: "s", ह: "h", ळ: "l", क़: "q", ख़: "kh", ग़: "g", ज़: "z", ड़: "r", ढ़: "rh", फ़: "f",
 };
+const isDevLetter = (c) => c && (c in DEV_C || c in DEV_V || c in DEV_M || "्ंँः".includes(c));
+
+export function transliterate(text = "") {
+  const t = String(text).normalize("NFC");
+  let out = "";
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c in DEV_C) {
+      const n = t[i + 1];
+      out += DEV_C[c];
+      if (n === "्") i++; // virama: conjunct, no vowel
+      else if (n && n in DEV_M) { out += DEV_M[n]; i++; }
+      else if (isDevLetter(n)) out += "a"; // inherent vowel inside a word
+      // word-final consonant: no trailing "a" (Hindi schwa deletion)
+    } else if (c in DEV_V) out += DEV_V[c];
+    else if (c === "ं" || c === "ँ") out += "n";
+    else if (c === "ः") out += "h";
+    else if (c === "।" || c === "्") out += " ";
+    else out += c;
+  }
+  return out;
+}
+
+export const slugify = (title = "") =>
+  transliterate(title)
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .trim()
+    .replace(/[\s-]+/g, "-")
+    .slice(0, 70)
+    .replace(/-[^-]*$/, (m, off, str) => (str.length >= 70 ? "" : m)) // do not cut a word in half
+    .replace(/^-+|-+$/g, "") || "news";

@@ -7,6 +7,7 @@ import "react-quill/dist/quill.snow.css";
 import { api, uploadImages, slugify, isEditorial } from "@/lib/admin";
 import { useAdmin } from "./AdminContext";
 import { Card, Field, Btn, inputCls, PageTitle } from "./ui";
+import SeoPanel from "./SeoPanel";
 
 const Quill = dynamic(() => import("react-quill"), { ssr: false, loading: () => <p className="p-4 text-gray-500">एडिटर लोड हो रहा है…</p> });
 
@@ -19,7 +20,10 @@ const TYPES = [
   ["ground-report", "ग्राउंड रिपोर्ट"],
 ];
 
-const EMPTY = { title: "", subtitle: "", slug: "", location: "", category: "", subcategory: "", type: "recent-news", language: "Hindi", description: "", youtubeurl: "", tags: "", images: [] };
+const pad = (n) => String(n).padStart(2, "0");
+const toLocal = (d) => { const x = new Date(d); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`; };
+
+const EMPTY = { title: "", subtitle: "", slug: "", location: "", category: "", subcategory: "", type: "recent-news", language: "Hindi", description: "", youtubeurl: "", tags: "", images: [], publishAt: "", seo: { title: "", description: "", focusKeyword: "", keywords: "", canonical: "", ogImage: "", noindex: false } };
 
 export default function NewsForm({ id }) {
   const { user } = useAdmin();
@@ -31,6 +35,7 @@ export default function NewsForm({ id }) {
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(!id);
   const [notify, setNotify] = useState(false);
+  const [curStatus, setCurStatus] = useState(""); // status of the story being edited ("" = new)
 
   useEffect(() => {
     api("/public/menu").then((d) => setMenu(d.categories || []));
@@ -42,7 +47,10 @@ export default function NewsForm({ id }) {
             category: n.category || "", subcategory: n.subcategory || "", type: n.type || "recent-news",
             language: n.language || "Hindi", description: n.description || "", youtubeurl: n.youtubeurl || "",
             tags: (n.tag || []).join(", "), images: n.images || [],
+            seo: { ...EMPTY.seo, ...(n.seo || {}), keywords: (n.seo?.keywords || []).join(", ") },
           });
+          setCurStatus(n.status || "");
+          setF((st) => ({ ...st, publishAt: n.publish && new Date(n.publish) > new Date() ? toLocal(n.publish) : "" }));
           setLoaded(true);
         })
         .catch((e) => toast.error(e.message));
@@ -69,24 +77,42 @@ export default function NewsForm({ id }) {
     setImgUrl("");
   };
 
-  const submit = async (e) => {
+  const submit = (e) => {
     e.preventDefault();
+    save(false);
+  };
+
+  // asDraft = "save for later": only title + category are needed, the story stays private to its writer.
+  const save = async (asDraft) => {
+    if (!f.title.trim()) return toast.error("शीर्षक लिखें");
     if (!f.category) return toast.error("कैटेगरी चुनें");
-    if (!f.description || f.description === "<p><br></p>") return toast.error("खबर का मुख्य हिस्सा लिखें");
+    if (!asDraft) {
+      if (!f.description || f.description === "<p><br></p>") return toast.error("खबर का मुख्य हिस्सा लिखें");
+      if (!f.location.trim()) return toast.error("जिला / स्थान लिखें");
+    }
     setBusy(true);
     try {
       const tag = f.tags.split(",").map((t) => t.trim()).filter(Boolean);
       const body = {
         ...(id ? { id } : {}),
-        title: f.title, subtitle: f.subtitle, slug: f.slug || slugify(f.title), location: f.location,
+        title: f.title, subtitle: f.subtitle, slug: f.slug.trim() || slugify(f.title), location: f.location,
         category: f.category, subcategory: f.subcategory || "", type: f.type, language: f.language,
         description: f.description, youtubeurl: f.youtubeurl,
         images: JSON.stringify(f.images), tag: JSON.stringify(tag.length ? tag : [f.title.split(" ")[0]]),
+        seo: { ...f.seo, keywords: f.seo.keywords.split(",").map((k) => k.trim()).filter(Boolean) },
         notificationSend: notify,
+        ...(asDraft ? { saveAs: "draft" } : {}),
+        ...(editorial && f.publishAt ? { publishAt: new Date(f.publishAt).toISOString() } : {}),
       };
       await api(id ? "/news/update" : "/news/create", { method: id ? "PUT" : "POST", body });
-      toast.success(editorial ? "खबर सेव / प्रकाशित हो गई" : "खबर संपादक को समीक्षा के लिए भेज दी गई");
-      router.push("/admin/news");
+      if (asDraft) {
+        toast.success("ड्राफ्ट सेव हो गया – बाद में ‘सभी खबरें → ड्राफ्ट’ से खोलकर पूरा करें");
+        router.push("/admin/news?status=draft");
+      } else {
+        const scheduled = editorial && f.publishAt && new Date(f.publishAt) > new Date();
+        toast.success(!editorial ? "खबर संपादक को समीक्षा के लिए भेज दी गई" : scheduled ? "खबर शेड्यूल हो गई – तय समय पर अपने आप लाइव होगी" : "खबर सेव / प्रकाशित हो गई");
+        router.push("/admin/news");
+      }
     } catch (err) {
       toast.error(err.message);
     }
@@ -97,9 +123,17 @@ export default function NewsForm({ id }) {
 
   return (
     <form onSubmit={submit}>
-      <PageTitle actions={<Btn disabled={busy}>{busy ? "सेव हो रहा है…" : editorial ? (id ? "अपडेट करें" : "प्रकाशित करें") : "संपादक को भेजें"}</Btn>}>
-        {id ? "खबर संपादित करें" : "नई खबर"}
+      <PageTitle actions={
+        <>
+          {(!curStatus || curStatus === "draft") && <Btn type="button" color="gray" disabled={busy} onClick={() => save(true)}>ड्राफ्ट सेव करें</Btn>}
+          <Btn disabled={busy}>
+            {busy ? "सेव हो रहा है…" : !editorial ? "संपादक को भेजें" : f.publishAt && new Date(f.publishAt) > new Date() ? "शेड्यूल करें" : curStatus && curStatus !== "draft" ? "अपडेट करें" : "प्रकाशित करें"}
+          </Btn>
+        </>
+      }>
+        {id ? (curStatus === "draft" ? "ड्राफ्ट खबर" : "खबर संपादित करें") : "नई खबर"}
       </PageTitle>
+      {curStatus === "draft" && <p className="mb-4 rounded-lg bg-gray-100 p-3 text-sm font-semibold text-gray-700">यह ड्राफ्ट है – अभी सिर्फ आपको दिख रहा है। तैयार होने पर नीचे वाले बटन से {editorial ? "प्रकाशित / शेड्यूल" : "संपादक को भेजें"}।</p>}
       {!editorial && (
         <p className="mb-4 rounded-lg bg-yellow-50 p-3 text-sm font-semibold text-yellow-800">आपकी खबर सीधे लाइव नहीं होगी — पहले संपादक जाँचेगा और अप्रूव करने के बाद ही प्रकाशित होगी।</p>
       )}
@@ -139,6 +173,7 @@ export default function NewsForm({ id }) {
               <Btn type="button" color="dark" onClick={addUrl}>जोड़ें</Btn>
             </div>
           </Card>
+          <SeoPanel f={f} setF={setF} />
         </div>
 
         <div className="space-y-4">
@@ -164,7 +199,12 @@ export default function NewsForm({ id }) {
               </select>
             </Field>
             <Field label="टैग (कॉमा से अलग)"><input value={f.tags} onChange={set("tags")} className={inputCls} placeholder="भोपाल, चुनाव" /></Field>
-            <Field label="URL स्लग" hint="खाली छोड़ने पर अपने आप बन जाएगा"><input value={f.slug} onChange={set("slug")} className={inputCls} placeholder="auto" /></Field>
+            {editorial && (
+              <Field label="प्रकाशन का समय (वैकल्पिक)" hint="भविष्य का समय चुनने पर खबर पहले से तैयार रहेगी और तय समय पर अपने आप लाइव होगी। खाली = तुरंत।">
+                <input type="datetime-local" value={f.publishAt} onChange={set("publishAt")} className={inputCls} />
+              </Field>
+            )}
+            <Field label="URL स्लग" hint="शीर्षक (हिंदी या English) से अपने आप बनता है। लिंक पहले से मौजूद हो तो पीछे -2, -3 जुड़ जाता है, इसलिए सेव में कभी error नहीं आता।"><input value={f.slug} onChange={set("slug")} className={inputCls} placeholder={slugify(f.title) || "auto"} /></Field>
             <Field label="YouTube लिंक (वैकल्पिक)"><input value={f.youtubeurl} onChange={set("youtubeurl")} className={inputCls} /></Field>
             {!id && editorial && (
               <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> नोटिफिकेशन भेजें</label>

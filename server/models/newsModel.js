@@ -97,6 +97,16 @@ const newsSchema = new Schema({
     enum: ["draft", "pending", "approved", "rejected"],
     default: "approved",
   },
+  // SEO fields (all optional – the site falls back to the headline / first paragraph)
+  seo: {
+    title: { type: String, default: "" }, // meta title (Google headline)
+    description: { type: String, default: "" }, // meta description (Google snippet)
+    focusKeyword: { type: String, default: "" },
+    keywords: { type: [String], default: [] },
+    canonical: { type: String, default: "" }, // only if the story was first published elsewhere
+    ogImage: { type: String, default: "" }, // custom WhatsApp / Facebook share image
+    noindex: { type: Boolean, default: false }, // keep this story out of Google
+  },
   submittedBy: { type: Schema.Types.ObjectId, ref: 'auth' },
   approvedBy: { type: Schema.Types.ObjectId, ref: 'auth' },
   approvedAt: Date,

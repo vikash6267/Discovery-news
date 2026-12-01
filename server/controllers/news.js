@@ -7,6 +7,54 @@ const User = require("../models/authModel")
 const { PUBLIC_NEWS } = require("../utills/newsFilter")
 
 const EDITORIAL = ["SuperAdmin", "Admin", "Editor"];
+
+// SEO block from the admin form: trims, strips HTML, limits lengths, keeps only real http(s) links.
+const parseSeo = (raw) => {
+  let s = raw;
+  if (typeof s === "string") { try { s = JSON.parse(s); } catch { s = {}; } }
+  s = s || {};
+  const str = (v, n) => String(v || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+  const url = (v) => (/^https?:\/\//i.test(String(v || "").trim()) ? str(v, 500) : "");
+  const kw = (Array.isArray(s.keywords) ? s.keywords : String(s.keywords || "").split(","))
+    .map((k) => str(k, 60)).filter(Boolean);
+  return {
+    title: str(s.title, 70),
+    description: str(s.description, 200),
+    focusKeyword: str(s.focusKeyword, 60),
+    keywords: [...new Set(kw)].slice(0, 15),
+    canonical: url(s.canonical),
+    ogImage: url(s.ogImage),
+    noindex: !!s.noindex,
+  };
+};
+// Draft = "save for later": needs only a title + category, everything else gets a harmless default.
+const prepareDraft = (b) => {
+  b.slug = b.slug || `draft-${Date.now().toString(36)}`;
+  b.location = b.location || "-";
+  b.language = b.language || "Hindi";
+  b.type = b.type || "recent-news";
+  b.description = b.description || "<p></p>";
+  b.images = b.images || "[]";
+  b.tag = b.tag || JSON.stringify(["draft"]);
+  if (JSON.parse(b.tag).length === 0) b.tag = JSON.stringify(["draft"]);
+};
+const parsePublishAt = (v) => {
+  const d = v ? new Date(v) : null;
+  return d && !isNaN(d.getTime()) ? d : null;
+};
+
+// Clean link text; if another story already uses it, add -2, -3 ... (so saving never fails on a duplicate).
+const uniqueSlug = async (raw, excludeId) => {
+  let base = String(raw || "").trim().replace(/\s+/g, "-").replace(/[\/?#%&"'<>\\]+/g, "").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 90) || "news";
+  let candidate = base;
+  for (let i = 2; i < 200; i++) {
+    const clash = await News.exists({ slug: candidate, ...(excludeId ? { _id: { $ne: excludeId } } : {}) });
+    if (!clash) return candidate;
+    candidate = `${base}-${i}`;
+  }
+  return `${base}-${Date.now().toString(36)}`;
+};
+
 // Function to validate category ID
 const validateCategory = async (categoryId) => {
   return await Category.exists({ _id: categoryId });
@@ -44,6 +92,14 @@ const validateRequiredFields = (req) => {
 
 // Create a new news article
 const createNews = async (req, res) => {
+  if (!req.body.slug && req.body.title) req.body.slug = "news";
+  const isDraft = req.body.saveAs === "draft";
+  if (isDraft) {
+    if (!req.body.title || !req.body.category) {
+      return res.status(400).json({ success: false, message: 'ड्राफ्ट के लिए कम से कम शीर्षक और कैटेगरी चाहिए' });
+    }
+    prepareDraft(req.body);
+  }
   if (!validateRequiredFields(req)) {
     return res.status(400).json({ success: false, message: 'All fields are required' });
   }
@@ -61,6 +117,7 @@ const createNews = async (req, res) => {
     youtubeurl,
     notificationSend,
     tag: _tag,
+    seo: _seo,
     slug
   } = req.body;
 
@@ -98,8 +155,10 @@ const createNews = async (req, res) => {
 
     // Writers / district reporters never publish directly: their story waits for an editor.
     const canPublish = EDITORIAL.includes(authDetails.role);
-    const status = canPublish ? "approved" : "pending";
+    const status = isDraft ? "draft" : canPublish ? "approved" : "pending";
     const active = true;
+    const publishAt = canPublish ? parsePublishAt(req.body.publishAt) : null; // editors may schedule a future time
+    const finalSlug = await uniqueSlug(slug);
     const newNews = new News({
       title,
       subtitle,
@@ -111,10 +170,12 @@ const createNews = async (req, res) => {
       active: active,
       status,
       submittedBy: authDetails._id,
-      approvedBy: canPublish ? authDetails._id : undefined,
-      approvedAt: canPublish ? new Date() : undefined,
+      approvedBy: status === "approved" ? authDetails._id : undefined,
+      approvedAt: status === "approved" ? new Date() : undefined,
+      ...(publishAt ? { publish: publishAt } : {}),
       tag,
-      slug,
+      slug: finalSlug,
+      seo: parseSeo(_seo),
       author: authDetails._id,
       // expire: new Date(expire), // Convert expire to Date format
       description,
@@ -165,8 +226,14 @@ const createNews = async (req, res) => {
 const updateNewsById = async (req, res) => {
   const newsId = req.body.id;
 
-  console.log("helllo")
-
+  if (!req.body.slug && req.body.title) req.body.slug = "news";
+  const isDraft = req.body.saveAs === "draft";
+  if (isDraft) {
+    if (!req.body.title || !req.body.category) {
+      return res.status(400).json({ success: false, message: 'ड्राफ्ट के लिए कम से कम शीर्षक और कैटेगरी चाहिए' });
+    }
+    prepareDraft(req.body);
+  }
   if (!validateRequiredFields(req)) {
     return res.status(400).json({ success: false, message: 'All fields are required' });
   }
@@ -179,6 +246,7 @@ const updateNewsById = async (req, res) => {
     subcategory,
     // expire,
     tag: _tag,
+    seo: _seoUpd,
     slug,
     type,
     description,
@@ -212,8 +280,15 @@ const updateNewsById = async (req, res) => {
     }
     const me = req.account;
     const canPublish = EDITORIAL.includes(me.role);
-    if (!canPublish && String(existing.submittedBy || existing.author) !== String(me._id)) {
+    const isOwner = String(existing.submittedBy || existing.author) === String(me._id);
+    if (!canPublish && !isOwner) {
       return res.status(403).json({ success: false, message: 'You can edit only your own stories' });
+    }
+    if (existing.status === "draft" && !isOwner) {
+      return res.status(403).json({ success: false, message: 'ड्राफ्ट सिर्फ लिखने वाला ही बदल सकता है' });
+    }
+    if (isDraft && existing.status && existing.status !== "draft") {
+      return res.status(400).json({ success: false, message: 'प्रकाशित / समीक्षा वाली खबर को ड्राफ्ट नहीं बनाया जा सकता' });
     }
 
     const updatedFields = {
@@ -223,17 +298,33 @@ const updateNewsById = async (req, res) => {
       category,
       subcategory: subcategory || null,
       tag,
-      slug,
+      slug: await uniqueSlug(slug, newsId),
       // expire: new Date(expire), // Convert expire to Date format
       description,
       type,
       images: imagesArray, // Assign parsed images array
       youtubeurl: youtubeurl || null, // Set youtubeurl to null if not provided
     };
-    // A writer's edit sends the story back to the editor.
-    if (!canPublish) {
+    if (_seoUpd !== undefined) updatedFields.seo = parseSeo(_seoUpd);
+    const publishAt = canPublish ? parsePublishAt(req.body.publishAt) : null;
+    if (isDraft) {
+      updatedFields.status = "draft";
+      if (publishAt) updatedFields.publish = publishAt;
+    } else if (existing.status === "draft") {
+      // the draft is finished: editors publish it (or schedule it), writers send it to the editor
+      updatedFields.status = canPublish ? "approved" : "pending";
+      updatedFields.rejectReason = undefined;
+      if (canPublish) {
+        updatedFields.approvedBy = me._id;
+        updatedFields.approvedAt = new Date();
+        updatedFields.publish = publishAt || new Date();
+      }
+    } else if (!canPublish) {
+      // A writer's edit sends the story back to the editor.
       updatedFields.status = "pending";
       updatedFields.rejectReason = undefined;
+    } else if (publishAt) {
+      updatedFields.publish = publishAt;
     }
 
     const updatedNews = await News.findByIdAndUpdate(newsId, updatedFields, { new: true });
