@@ -24,7 +24,9 @@ export const MP = "मध्य प्रदेश";
 const STATE_CATEGORY = "राज्य";
 const NATIONAL = "देश";
 
-export const isDivision = (c) => c?.kind === "division";
+const DIVISION_ORDER = ["भोपाल", "इंदौर", "जबलपुर", "ग्वालियर", "उज्जैन", "सागर", "रीवा", "शहडोल", "नर्मदापुरम", "चंबल"];
+export const isDivision = (c) => c?.kind === "division" || DIVISION_ORDER.includes(c?.name?.trim());
+const divOrder = (c) => (c.order ? c.order : DIVISION_ORDER.indexOf(c.name?.trim()) + 1);
 
 export function sectionKeyOf(n) {
   const cat = n?.category?.name?.trim();
@@ -37,7 +39,7 @@ export function sectionKeyOf(n) {
 
 /** The 10 MP divisions (संभाग) in menu order, each with its districts. */
 export const divisionsOf = (menu = []) =>
-  menu.filter(isDivision).sort((a, b) => (a.order || 0) - (b.order || 0));
+  menu.filter(isDivision).sort((a, b) => divOrder(a) - divOrder(b));
 
 export function buildSections(menu = []) {
   const topics = menu

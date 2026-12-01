@@ -1,8 +1,8 @@
-import { FaInstagram, FaFacebookF, FaYoutube, FaGlobe } from "react-icons/fa";
+import { FaInstagram, FaFacebookF, FaYoutube, FaTelegramPlane } from "react-icons/fa";
 import { FaXTwitter } from "react-icons/fa6";
 import { SOCIAL } from "@/lib/site";
 
-export const ICONS = { instagram: FaInstagram, facebook: FaFacebookF, youtube: FaYoutube, x: FaXTwitter, website: FaGlobe };
+export const ICONS = { instagram: FaInstagram, facebook: FaFacebookF, youtube: FaYoutube, x: FaXTwitter, telegram: FaTelegramPlane };
 
 /** Round official-account buttons (Instagram, Facebook, YouTube, X, Website). */
 export default function SocialIcons({ box = "h-10 w-10", icon = 18, className = "" }) {

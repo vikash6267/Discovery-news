@@ -18,7 +18,9 @@ _हमारी खबरों की सबसे पहले अपडे�
   `*इंस्टाग्राम :* ${link("instagram")}
 *X लिंक:* ${link("x")}
 *Youtube :* ${link("youtube")}
-*Facebook :* ${link("facebook")}`;
+*Facebook :* ${link("facebook")}` +
+  (link("telegram") ? `
+*Telegram :* ${link("telegram")}` : "");
 
 /**
  * Share buttons for articles, polls and web stories.
