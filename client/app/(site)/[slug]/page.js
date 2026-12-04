@@ -11,6 +11,8 @@ import { getNewsBySlug, getNewsList, getMenu, getAds, getPolls } from "@/lib/api
 import { buildSections, sectionKeyOf, imgOf, stockImg, stripHtml, fmtDate, byLatest } from "@/lib/news";
 import { ogImageOf } from "@/lib/seo";
 import { cleanArticleHtml } from "@/lib/sanitize";
+import VideoEmbed from "@/components/VideoEmbed";
+import { ytId } from "@/lib/youtube";
 import { SITE_URL, SITE_NAME } from "@/lib/site";
 
 export const revalidate = 60;
@@ -69,7 +71,19 @@ export default async function ArticlePage({ params }) {
   const related = list.filter((n) => sectionKeyOf(n) === key && n._id !== news._id).sort(byLatest).slice(0, 6);
   const tags = (news.tag || []).filter((t) => t !== "demo");
 
+  const vid = ytId(news.youtubeurl);
   const jsonLd = {
+    ...(vid ? {
+      video: {
+        "@type": "VideoObject",
+        name: news.title,
+        description: seoOf(news).description || news.title,
+        thumbnailUrl: [`https://i.ytimg.com/vi/${vid}/hqdefault.jpg`],
+        uploadDate: news.publish || news.createdAt,
+        embedUrl: `https://www.youtube.com/embed/${vid}`,
+        contentUrl: `https://www.youtube.com/watch?v=${vid}`,
+      },
+    } : {}),
     "@context": "https://schema.org",
     "@type": "NewsArticle",
     headline: news.title,
@@ -122,17 +136,16 @@ export default async function ArticlePage({ params }) {
           <ShareBar url={url} title={news.title} />
         </div>
 
-        <figure className="mt-5">
-          <Img src={imgOf(news)} fallback={stockImg(news)} alt={news.title} priority className="max-h-[520px] w-full rounded-xl object-cover shadow-md" />
-        </figure>
+        {news.youtubeurl ? (
+          <VideoEmbed url={news.youtubeurl} title={news.title} className="mt-5" />
+        ) : (
+          <figure className="mt-5">
+            <Img src={imgOf(news)} fallback={stockImg(news)} alt={news.title} priority className="max-h-[520px] w-full rounded-xl object-cover shadow-md" />
+          </figure>
+        )}
 
         <div className="article-body mt-6" dangerouslySetInnerHTML={{ __html: html }} />
 
-        {news.youtubeurl && (
-          <p className="mt-4">
-            <a href={news.youtubeurl} target="_blank" rel="noopener noreferrer" className="font-bold text-red-600 underline">▶ वीडियो देखें</a>
-          </p>
-        )}
 
         {tags.length > 0 && (
           <div className="mt-6 flex flex-wrap gap-2">
