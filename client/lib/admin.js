@@ -49,7 +49,20 @@ export async function api(path, { method = "GET", body, form } = {}) {
   if (!res.ok || data?.success === false) {
     throw new Error(data?.message || data?.error || `Request failed (${res.status})`);
   }
+  if (method !== "GET") refreshWebsite();
   return data;
+}
+
+// Tell the website to rebuild its pages now (instead of waiting for the 60-second cache), and once more a
+// few seconds later in case the first rebuild raced with the save.
+let refreshTimer = null;
+export function refreshWebsite() {
+  const session = getSession();
+  if (!session?.token || typeof window === "undefined") return;
+  const ping = () => fetch("/api/revalidate", { method: "POST", headers: { Authorization: `Bearer ${session.token}` } }).catch(() => {});
+  ping();
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(ping, 8000);
 }
 
 /** Upload one or more image files through the API (S3). Returns [{ url, public_id }]. */

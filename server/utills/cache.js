@@ -5,7 +5,9 @@ const store = new Map();
 const MAX_ENTRIES = 500;
 
 const cacheGet = (ttl = 60) => (req, res, next) => {
-  if (req.method !== "GET") return next();
+  // The website (Next.js) keeps its own cache and asks with "Cache-Control: no-cache": it must never get a stale
+  // copy from this per-process cache (with several PM2 workers a write clears only one worker's copy).
+  if (req.method !== "GET" || /no-cache/i.test(req.get("cache-control") || "")) return next();
   const key = req.originalUrl;
   const hit = store.get(key);
   if (hit && hit.exp > Date.now()) {

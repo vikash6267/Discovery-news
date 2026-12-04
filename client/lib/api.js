@@ -4,7 +4,7 @@ import { API_URL } from "./site";
 
 async function get(path, revalidate = 60) {
   try {
-    const res = await fetch(`${API_URL}${path}`, { next: { revalidate } });
+    const res = await fetch(`${API_URL}${path}`, { headers: { "cache-control": "no-cache" }, next: { revalidate } });
     if (!res.ok) return null;
     return await res.json();
   } catch (e) {
