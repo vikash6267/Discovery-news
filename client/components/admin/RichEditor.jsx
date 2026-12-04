@@ -7,12 +7,17 @@ import { uploadEach } from "@/lib/admin";
 import { ytId } from "@/lib/youtube";
 import { Btn, inputCls } from "./ui";
 
+// alignment like WordPress: none / left (text wraps) / centre / right (text wraps)
 const LAYOUTS = [
-  ["", "पूरी चौड़ाई"],
-  ["img-center", "बीच में (छोटी)"],
-  ["img-left", "बाएँ, टेक्स्ट साथ में"],
-  ["img-right", "दाएँ, टेक्स्ट साथ में"],
+  ["", "कोई नहीं", "▭"],
+  ["img-left", "बाएँ (टेक्स्ट साथ में)", "⇤"],
+  ["img-center", "बीच में", "↔"],
+  ["img-right", "दाएँ (टेक्स्ट साथ में)", "⇥"],
 ];
+const SIZES = [25, 33, 50, 75, 100];
+const clampSize = (n) => Math.max(10, Math.min(100, Math.round(Number(n) || 100)));
+// a floating photo at full width makes no sense: pick a sensible width when the alignment changes
+const sizeFor = (layout, size) => (layout && (!size || size >= 100) ? (layout === "img-center" ? 60 : 50) : size || 100);
 
 /* ---------- Quill: a photo with caption = <figure class><img alt><figcaption></figure> ---------- */
 let registered = false;
@@ -29,6 +34,8 @@ function registerFormats(Quill) {
       const node = super.create();
       node.setAttribute("contenteditable", "false");
       if (LAYOUTS.some(([c]) => c && c === v.layout)) node.setAttribute("class", v.layout);
+      const size = clampSize(v.size);
+      if (size < 100) node.style.setProperty("--w", `${size}%`); // width of the photo, % of the text column
       const img = document.createElement("img");
       img.setAttribute("src", v.src);
       img.setAttribute("alt", v.alt || "");
@@ -52,6 +59,7 @@ function registerFormats(Quill) {
         height: img.getAttribute("height") || "",
         caption: node.querySelector("figcaption")?.textContent || "",
         layout: node.getAttribute("class") || "",
+        size: parseInt(node.style.getPropertyValue("--w"), 10) || 100,
       };
     }
   }
@@ -78,7 +86,8 @@ const words = (html = "") => html.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " 
  *  - toolbar: headings, bold/italic/underline/strike, colour, lists, align, quote, link, photo, YouTube, clear
  *  - 🖼 photo button: upload (many at once), pick one of the story photos, or paste a link; caption + alt + layout
  *  - photos pasted or dropped into the text are uploaded to S3 automatically
- *  - click a photo inside the text to change its caption / alt / layout or remove it
+ *  - click a photo inside the text to select it: drag its handles to resize, toolbar for align / size / caption / delete
+ *  - double-click a photo to change its caption / alt text
  */
 const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos = [], title = "" }, ref) {
   const rq = useRef(null);
@@ -86,6 +95,10 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
   const [dlg, setDlg] = useState(null); // photo dialog: { edit: index|null, v: {src, alt, caption, layout, width, height} }
   const [video, setVideo] = useState(null); // video dialog: url string
   const [busy, setBusy] = useState("");
+  const wrap = useRef(null);
+  const selNode = useRef(null); // the <figure> that is selected in the editor
+  const [box, setBox] = useState(null); // its position: { top, left, width, height, v }
+  const [dragPct, setDragPct] = useState(null);
 
   const quill = () => rq.current?.getEditor?.();
   const remember = () => {
@@ -115,6 +128,115 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
     },
     [insertFigure]
   );
+
+  // ---------- selected photo (WordPress style: click = select, handles = resize, toolbar = size / align / edit) ----------
+  const measure = useCallback(() => {
+    const node = selNode.current;
+    if (!node || !node.isConnected || !wrap.current) {
+      selNode.current = null;
+      return setBox(null);
+    }
+    const w = wrap.current.getBoundingClientRect();
+    const r = (node.querySelector("img") || node).getBoundingClientRect();
+    const Q = quill()?.constructor;
+    const blot = Q?.find(node);
+    setBox({ top: r.top - w.top, left: r.left - w.left, width: r.width, height: r.height, v: blot ? blot.constructor.value(node) : null });
+  }, []);
+
+  const select = useCallback((node) => {
+    selNode.current = node;
+    measure();
+  }, [measure]);
+
+  // replace the selected photo with changed settings, keep it selected
+  const updateFig = useCallback((patch) => {
+    const q = quill();
+    const node = selNode.current;
+    const blot = node && q?.constructor.find(node);
+    if (!blot) return;
+    const index = q.getIndex(blot);
+    const v = { ...blot.constructor.value(node), ...patch };
+    q.deleteText(index, 1, "user");
+    q.insertEmbed(index, "figure", v, "user"); // (no setSelection here: it would scroll the page)
+    const [line] = q.getLine(index);
+    select(line?.domNode?.tagName === "FIGURE" ? line.domNode : null);
+  }, [select]);
+
+  const deleteFig = useCallback(() => {
+    const q = quill();
+    const blot = selNode.current && q?.constructor.find(selNode.current);
+    if (blot) q.deleteText(q.getIndex(blot), 1, "user");
+    select(null);
+  }, [select]);
+
+  const openFigDialog = useCallback(() => {
+    const q = quill();
+    const node = selNode.current;
+    const blot = node && q?.constructor.find(node);
+    if (!blot) return;
+    setDlg({ edit: q.getIndex(blot), v: blot.constructor.value(node) });
+    select(null);
+  }, [select]);
+
+  // drag a handle: side = "l" or "r"
+  const startResize = (side) => (e) => {
+    const node = selNode.current;
+    if (!node) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const col = node.parentElement; // the text column (.ql-editor)
+    const cs = getComputedStyle(col);
+    const colW = col.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const startW = node.getBoundingClientRect().width;
+    const startX = e.clientX;
+    const centred = node.classList.contains("img-center");
+    let pct = Math.round((startW / colW) * 100);
+    const move = (ev) => {
+      let dx = ev.clientX - startX;
+      if (side === "l") dx = -dx;
+      if (centred) dx *= 2; // a centred photo grows on both sides
+      pct = clampSize(((startW + dx) / colW) * 100);
+      node.style.setProperty("--w", `${pct}%`);
+      setDragPct(pct);
+      measure();
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setDragPct(null);
+      updateFig({ size: pct });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  // keep the frame on the photo while the text changes / the window resizes; Delete removes, Esc deselects
+  useEffect(() => {
+    if (!box) return;
+    const q = quill();
+    const onChange = () => requestAnimationFrame(measure);
+    const onKey = (e) => {
+      if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) return;
+      if (e.key === "Escape") select(null);
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        deleteFig();
+      }
+    };
+    const onDown = (e) => {
+      if (!wrap.current?.contains(e.target)) select(null);
+    };
+    q?.on("editor-change", onChange);
+    window.addEventListener("resize", onChange);
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      q?.off("editor-change", onChange);
+      window.removeEventListener("resize", onChange);
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [box, measure, select, deleteFig]);
 
   // parent (photo manager) can drop a story photo into the text
   useImperativeHandle(ref, () => ({
@@ -150,13 +272,19 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
       at.current = blot && q ? q.getIndex(blot) + (pos.startOffset || 0) : q?.getLength() || 0;
       uploadAndInsert(files);
     };
+    // click a photo = select it (frame, handles, toolbar); double-click = caption / alt dialog
     const onClick = (e) => {
       const fig = e.target.closest?.("figure");
-      if (!fig) return;
-      const q = quill();
-      const blot = q?.constructor.find(fig);
-      if (!blot) return;
-      setDlg({ edit: q.getIndex(blot), v: blot.constructor.value(fig) });
+      select(fig || null);
+      if (fig) {
+        const img = fig.querySelector("img");
+        if (img && !img.complete) img.addEventListener("load", measure, { once: true });
+      }
+    };
+    const onDbl = (e) => {
+      if (!e.target.closest?.("figure")) return;
+      select(e.target.closest("figure"));
+      openFigDialog();
     };
     const attach = () => {
       root = quill()?.root;
@@ -167,6 +295,7 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
       root.addEventListener("paste", onPaste, true);
       root.addEventListener("drop", onDrop, true);
       root.addEventListener("click", onClick);
+      root.addEventListener("dblclick", onDbl);
     };
     let timer = setTimeout(attach, 0);
     return () => {
@@ -175,9 +304,10 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
         root.removeEventListener("paste", onPaste, true);
         root.removeEventListener("drop", onDrop, true);
         root.removeEventListener("click", onClick);
+        root.removeEventListener("dblclick", onDbl);
       }
     };
-  }, [uploadAndInsert]);
+  }, [uploadAndInsert, select, measure, openFigDialog]);
 
   const modules = useMemo(
     () => ({
@@ -194,7 +324,7 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
         handlers: {
           image: () => {
             remember();
-            setDlg({ edit: null, v: { src: "", alt: "", caption: "", layout: "", width: "", height: "" } });
+            setDlg({ edit: null, v: { src: "", alt: "", caption: "", layout: "", size: 100, width: "", height: "" } });
           },
           video: () => {
             remember();
@@ -209,7 +339,7 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
   );
 
   const saveFigure = () => {
-    const v = dlg.v;
+    const v = { ...dlg.v, size: clampSize(dlg.v.size) };
     if (!v.src) return toast.error("पहले फोटो चुनें");
     const q = quill();
     if (dlg.edit !== null) {
@@ -237,10 +367,60 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
   const setV = (k) => (e) => setDlg((d) => ({ ...d, v: { ...d.v, [k]: e.target.value } }));
 
   return (
-    <div className="admin-editor rounded-lg bg-white">
+    <div ref={wrap} className="admin-editor relative rounded-lg bg-white">
       <ReactQuill forwardedRef={rq} theme="snow" value={value} onChange={onChange} modules={modules} placeholder="खबर यहाँ लिखें… फोटो को सीधे यहाँ चिपका (Ctrl+V) या खींचकर छोड़ भी सकते हैं।" />
+
+      {/* ---------- selected photo: frame + resize handles + toolbar ---------- */}
+      {box && (
+        <>
+          <div className="pointer-events-none absolute z-10 rounded-md ring-2 ring-blue-600" style={{ top: box.top, left: box.left, width: box.width, height: box.height }}>
+            {["l", "r"].map((side) => (
+              <span
+                key={side}
+                onPointerDown={startResize(side)}
+                title="खींचकर फोटो छोटी / बड़ी करें"
+                className={`pointer-events-auto absolute top-1/2 h-10 w-3 -translate-y-1/2 cursor-ew-resize touch-none rounded-full border-2 border-white bg-blue-600 shadow ${side === "l" ? "-left-1.5" : "-right-1.5"}`}
+              />
+            ))}
+            {["tl", "tr", "bl", "br"].map((c) => (
+              <span
+                key={c}
+                onPointerDown={startResize(c.endsWith("l") ? "l" : "r")}
+                className={`pointer-events-auto absolute h-3.5 w-3.5 touch-none rounded-sm border-2 border-white bg-blue-600 shadow ${c[0] === "t" ? "-top-1.5" : "-bottom-1.5"} ${c[1] === "l" ? "-left-1.5" : "-right-1.5"} ${c === "tr" || c === "bl" ? "cursor-nesw-resize" : "cursor-nwse-resize"}`}
+              />
+            ))}
+            {dragPct !== null && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded bg-black/75 px-2 py-1 text-sm font-bold text-white">{dragPct}%</span>}
+          </div>
+          {box.v && dragPct === null && (
+            <div
+              className="absolute z-20 flex max-w-[calc(100%-8px)] flex-wrap items-center gap-0.5 rounded-lg border border-gray-300 bg-white p-1 text-xs shadow-lg"
+              style={{
+                // above the photo; if there is no room (photo right under the editor toolbar) then below it
+                ...(box.top > 130 ? { top: box.top - 8, transform: "translateY(-100%)" } : { top: box.top + box.height + 8 }),
+                left: Math.max(Math.min(box.left, (wrap.current?.clientWidth || 600) - 330), 4),
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              {LAYOUTS.map(([c, label, icon]) => (
+                <button key={c || "none"} type="button" title={label} onClick={() => updateFig({ layout: c, size: c === box.v.layout ? box.v.size : sizeFor(c, c ? box.v.size : 100) })} className={`h-7 min-w-7 rounded px-1.5 text-base leading-none ${box.v.layout === c ? "bg-blue-600 text-white" : "hover:bg-gray-100"}`}>
+                  {icon}
+                </button>
+              ))}
+              <span className="mx-1 h-5 w-px bg-gray-300" />
+              {SIZES.map((n) => (
+                <button key={n} type="button" title={`चौड़ाई ${n}%`} onClick={() => updateFig({ size: n })} className={`h-7 rounded px-1.5 font-bold ${box.v.size === n ? "bg-blue-600 text-white" : "hover:bg-gray-100"}`}>
+                  {n}%
+                </button>
+              ))}
+              <span className="mx-1 h-5 w-px bg-gray-300" />
+              <button type="button" onClick={openFigDialog} className="h-7 rounded px-2 font-bold hover:bg-gray-100" title="कैप्शन, Alt text">✏️ कैप्शन</button>
+              <button type="button" onClick={deleteFig} className="h-7 rounded px-2 hover:bg-red-50" title="फोटो हटाएँ">🗑️</button>
+            </div>
+          )}
+        </>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-x border-b border-gray-300 bg-gray-50 px-3 py-1.5 text-xs text-gray-600">
-        <span>{busy ? <b className="text-red-700">{busy}</b> : "फोटो पर क्लिक करके कैप्शन / Alt / जगह बदलें"}</span>
+        <span>{busy ? <b className="text-red-700">{busy}</b> : "फोटो पर क्लिक: किनारे खींचकर छोटी / बड़ी करें • डबल-क्लिक: कैप्शन / Alt"}</span>
         <span>
           {n} शब्द • पढ़ने में ~{Math.max(1, Math.round(n / 200))} मिनट {n > 0 && n < 150 && <b className="text-amber-700">• Google के लिए 300+ शब्द बेहतर</b>}
         </span>
@@ -312,7 +492,9 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
             ) : (
               <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
                 <div>
-                  <img src={dlg.v.src} alt="" className="w-full rounded-lg border object-contain" />
+                  <div className="rounded-lg border bg-gray-50 p-2">
+                    <img src={dlg.v.src} alt="" style={{ width: `${clampSize(dlg.v.size)}%` }} className={`rounded object-contain ${dlg.v.layout === "img-center" ? "mx-auto" : dlg.v.layout === "img-right" ? "ml-auto" : ""}`} />
+                  </div>
                   {dlg.edit === null && (
                     <button type="button" onClick={() => setDlg((d) => ({ ...d, v: { ...d.v, src: "" } }))} className="mt-2 text-xs font-bold text-red-700 underline">दूसरी फोटो चुनें</button>
                   )}
@@ -327,11 +509,24 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
                     <input value={dlg.v.alt} onChange={setV("alt")} maxLength={200} className={inputCls} placeholder={title ? `खाली = “${title.slice(0, 40)}…”` : "फोटो में क्या है"} />
                   </label>
                   <div>
-                    <span className="mb-1 block text-sm font-bold text-gray-700">जगह</span>
+                    <span className="mb-1 block text-sm font-bold text-gray-700">जगह (Align)</span>
                     <div className="grid grid-cols-2 gap-2">
-                      {LAYOUTS.map(([c, l]) => (
-                        <button key={c || "full"} type="button" onClick={() => setDlg((d) => ({ ...d, v: { ...d.v, layout: c } }))} className={`rounded-lg border px-2 py-1.5 text-sm font-semibold ${dlg.v.layout === c ? "border-red-600 bg-red-50 text-red-700" : "border-gray-300"}`}>
-                          {l}
+                      {LAYOUTS.map(([c, l, icon]) => (
+                        <button key={c || "none"} type="button" onClick={() => setDlg((d) => ({ ...d, v: { ...d.v, layout: c, size: sizeFor(c, c ? d.v.size : 100) } }))} className={`rounded-lg border px-2 py-1.5 text-sm font-semibold ${dlg.v.layout === c ? "border-red-600 bg-red-50 text-red-700" : "border-gray-300"}`}>
+                          {icon} {l}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="mb-1 flex items-center justify-between text-sm font-bold text-gray-700">
+                      साइज़ (चौड़ाई) <span className="rounded bg-gray-100 px-2 py-0.5 text-xs">{clampSize(dlg.v.size)}%</span>
+                    </span>
+                    <input type="range" min={10} max={100} step={1} value={clampSize(dlg.v.size)} onChange={(e) => setDlg((d) => ({ ...d, v: { ...d.v, size: Number(e.target.value) } }))} className="w-full accent-red-600" />
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {SIZES.map((n) => (
+                        <button key={n} type="button" onClick={() => setDlg((d) => ({ ...d, v: { ...d.v, size: n } }))} className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${clampSize(dlg.v.size) === n ? "border-red-600 bg-red-600 text-white" : "border-gray-300"}`}>
+                          {n === 100 ? "पूरी" : `${n}%`}
                         </button>
                       ))}
                     </div>

@@ -65,14 +65,19 @@ body {
 /* photos with caption inside the story (WordPress-like figure layouts) */
 .article-body h3 { font-size: 1.25rem; }
 .article-body h4 { font-size: 1.1rem; font-weight: 800; margin: 1rem 0 0.4rem; }
-.article-body figure { margin: 1.25rem 0; }
+.article-body figure { margin: 1.25rem 0; width: var(--w, 100%); max-width: 100%; }
 .article-body figure img { display: block; width: 100%; height: auto; margin: 0; cursor: zoom-in; }
 .article-body figcaption,
 .story-caption { margin-top: 0.4rem; font-size: 0.875rem; line-height: 1.4; color: #6b7280; border-left: 3px solid #dc2626; padding-left: 0.6rem; word-spacing: normal; }
-.article-body figure.img-center { max-width: 520px; margin-left: auto; margin-right: auto; }
+/* size chosen in the editor = --w (% of the text column); alignment = class */
+.article-body figure.img-center { width: var(--w, 60%); margin-left: auto; margin-right: auto; }
 @media (min-width: 640px) {
-  .article-body figure.img-left { float: left; width: 45%; margin: 0.3rem 1.25rem 0.75rem 0; }
-  .article-body figure.img-right { float: right; width: 45%; margin: 0.3rem 0 0.75rem 1.25rem; }
+  .article-body figure.img-left { float: left; width: var(--w, 45%); margin: 0.3rem 1.25rem 0.75rem 0; }
+  .article-body figure.img-right { float: right; width: var(--w, 45%); margin: 0.3rem 0 0.75rem 1.25rem; }
+}
+@media (max-width: 639px) {
+  /* phones: no text beside photos, and small photos are shown a bit bigger so they stay readable */
+  .article-body figure { width: max(var(--w, 100%), 70%); margin-left: auto; margin-right: auto; }
 }
 .article-body::after { content: ""; display: block; clear: both; }
 .article-body img:not(figure img) { cursor: zoom-in; height: auto; }
@@ -82,13 +87,13 @@ body {
 .admin-editor .ql-toolbar.ql-snow { position: sticky; top: 57px; z-index: 20; background: #fff; border-radius: 0.5rem 0.5rem 0 0; }
 .admin-editor .ql-container.ql-snow { font-size: 1.05rem; font-family: inherit; }
 .admin-editor .ql-editor { min-height: 320px; line-height: 1.7; }
-.admin-editor .ql-editor figure { margin: 0.75rem 0; cursor: pointer; border-radius: 0.5rem; outline: 2px solid transparent; }
-.admin-editor .ql-editor figure:hover { outline-color: #dc2626; }
-.admin-editor .ql-editor figure img { max-width: 100%; border-radius: 0.5rem; }
-.admin-editor .ql-editor figure.img-center { max-width: 60%; margin-left: auto; margin-right: auto; }
-.admin-editor .ql-editor figure.img-left,
-.admin-editor .ql-editor figure.img-right { max-width: 45%; }
-.admin-editor .ql-editor figure.img-right { margin-left: auto; }
+.admin-editor .ql-editor figure { margin: 0.75rem 0; cursor: pointer; border-radius: 0.5rem; outline: 2px solid transparent; width: var(--w, 100%); max-width: 100%; }
+.admin-editor .ql-editor figure:hover { outline-color: #93c5fd; }
+.admin-editor .ql-editor figure img { display: block; width: 100%; height: auto; border-radius: 0.5rem; }
+.admin-editor .ql-editor figure.img-center { width: var(--w, 60%); margin-left: auto; margin-right: auto; }
+.admin-editor .ql-editor figure.img-left { float: left; width: var(--w, 45%); margin: 0.25rem 1rem 0.5rem 0; }
+.admin-editor .ql-editor figure.img-right { float: right; width: var(--w, 45%); margin: 0.25rem 0 0.5rem 1rem; }
+.admin-editor .ql-editor::after { content: ""; display: block; clear: both; }
 .admin-editor .ql-editor figcaption { font-size: 0.85rem; color: #6b7280; border-left: 3px solid #dc2626; padding-left: 0.5rem; margin-top: 0.25rem; }
 .admin-editor .ql-editor iframe.ql-video { width: 100%; max-width: 640px; aspect-ratio: 16 / 9; height: auto; }
 .admin-editor .ql-editor img { max-width: 100%; }

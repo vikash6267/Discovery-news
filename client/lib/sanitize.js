@@ -16,6 +16,7 @@ export function cleanArticleHtml(html = "") {
     },
     allowedClasses: { figure: ["img-center", "img-left", "img-right"] },
     allowedStyles: {
+      figure: { "--w": [/^\d{1,3}%$/] }, // photo width chosen in the editor
       "*": {
         "text-align": [/^(left|right|center|justify)$/],
         color: [/^#[0-9a-f]{3,6}$/i, /^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i],
