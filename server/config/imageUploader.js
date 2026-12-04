@@ -65,9 +65,13 @@ exports.uploadImage = async (file, folder) => {
     let body = await fs.promises.readFile(file.tempFilePath);
     let contentType = file.mimetype;
     let ext = EXT[file.mimetype];
+    let width, height;
 
     if (sharp && file.mimetype !== "image/gif") {
-      body = await sharp(body).rotate().resize({ width: 1600, withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+      const out = await sharp(body).rotate().resize({ width: 1600, withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toBuffer({ resolveWithObject: true });
+      body = out.data;
+      width = out.info.width;
+      height = out.info.height;
       contentType = "image/jpeg";
       ext = "jpg";
     }
@@ -87,7 +91,7 @@ exports.uploadImage = async (file, folder) => {
     );
 
     const url = publicUrl(key);
-    return { secure_url: url, url, public_id: key };
+    return { secure_url: url, url, public_id: key, ...(width ? { width, height } : {}) };
   } finally {
     fs.promises.unlink(file.tempFilePath).catch(() => {});
   }

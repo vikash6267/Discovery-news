@@ -14,7 +14,11 @@ async function get(path, revalidate = 60) {
 
 export const getMenu = async () => (await get("/public/menu", 300))?.categories || [];
 export const getNewsList = async (params = "limit=300") => (await get(`/public/news?${params}`))?.news || [];
-export const getNewsBySlug = async (slug) => (await get(`/public/news/${encodeURIComponent(slug)}`))?.news || null;
+// The story plus `_related`: newest stories that share a tag / keyword with it.
+export const getNewsBySlug = async (slug) => {
+  const d = await get(`/public/news/${encodeURIComponent(slug)}`);
+  return d?.news ? { ...d.news, _related: d.related || [] } : null;
+};
 export const getBreaking = async () =>
   ((await get("/breakingNews/getAll", 30))?.breakingNewss || []).filter((b) => b.active);
 export const getAds = async () => (await get("/ads/getAll", 120))?.ads || [];

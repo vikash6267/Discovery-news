@@ -34,7 +34,10 @@ router.get("/news", async (req, res) => {
     if (category) filter.$and.push({ category });
     if (subcategory) filter.$and.push({ subcategory });
     if (type) filter.$and.push({ type });
-    if (q) filter.$and.push({ title: { $regex: String(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } });
+    if (q) {
+      const rx = { $regex: String(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+      filter.$and.push({ $or: [{ title: rx }, { tag: rx }, { "seo.keywords": rx }] }); // hidden tags still help search
+    }
     const lim = Math.min(parseInt(limit) || 100, 300);
     const [news, total] = await Promise.all([
       News.find(filter)
@@ -66,7 +69,18 @@ router.get("/news/:slug", async (req, res) => {
       .populate("author", "name")
       .lean();
     if (!news) return res.status(404).json({ success: false, message: "News not found" });
-    res.json({ success: true, news });
+    // "सम्बंधित खबरें": newest stories sharing a tag / keyword with this one
+    const keys = [...new Set([...(news.tag || []), ...((news.seo && news.seo.keywords) || [])].filter((t) => t && t !== "demo"))].slice(0, 20);
+    const related = keys.length
+      ? await News.find({ $and: [PUBLIC_NEWS, { _id: { $ne: news._id } }, { $or: [{ tag: { $in: keys } }, { "seo.keywords": { $in: keys } }] }] })
+          .select(CARD_FIELDS)
+          .populate("category", "name kind")
+          .populate("subcategory", "name")
+          .sort({ publish: -1 })
+          .limit(6)
+          .lean()
+      : [];
+    res.json({ success: true, news, related });
   } catch (e) {
     res.status(500).json({ success: false, message: e.message });
   }

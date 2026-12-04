@@ -65,12 +65,44 @@ export function refreshWebsite() {
   refreshTimer = setTimeout(ping, 8000);
 }
 
-/** Upload one or more image files through the API (S3). Returns [{ url, public_id }]. */
+/** Upload one or more image files through the API (S3). Returns [{ url, public_id, width, height }]. */
 export async function uploadImages(files) {
   const form = new FormData();
   [...files].forEach((f) => form.append("thumbnail", f));
   const data = await api("/image/multi", { method: "POST", form });
-  return (data.images || []).map((i) => ({ url: i.secure_url || i.url, public_id: i.public_id || "" }));
+  return (data.images || []).map((i) => ({ url: i.secure_url || i.url, public_id: i.public_id || "", ...(i.width ? { width: i.width, height: i.height } : {}) }));
+}
+
+/** Uploads photos separately, 3 at a time (one bad photo does not stop the rest). onProgress(done, total). */
+export async function uploadEach(files, onProgress) {
+  const list = [...files].filter((f) => f.type.startsWith("image/"));
+  const ok = [], failed = [];
+  let done = 0, next = 0;
+  const worker = async () => {
+    while (next < list.length) {
+      const i = next++;
+      try {
+        ok[i] = (await uploadImages([list[i]]))[0];
+      } catch (e) {
+        failed.push(`${list[i].name}: ${e.message}`);
+      }
+      onProgress?.(++done, list.length);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return { images: ok.filter(Boolean), failed };
+}
+
+/** Photos pasted into the editor as data: URLs are uploaded to S3 and replaced by their link before saving. */
+export async function uploadInlineImages(html = "") {
+  const found = [...new Set(html.match(/data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+/g) || [])];
+  for (const dataUrl of found) {
+    const blob = await (await fetch(dataUrl)).blob();
+    const ext = (blob.type.split("/")[1] || "png").replace("+xml", "");
+    const [img] = await uploadImages([new File([blob], `editor-photo.${ext}`, { type: blob.type })]);
+    html = html.split(dataUrl).join(img.url);
+  }
+  return html;
 }
 
 // ---- slug: Hindi (Devanagari) or English title -> short readable English link ----------------------------

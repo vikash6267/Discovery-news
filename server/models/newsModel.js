@@ -75,6 +75,10 @@ const newsSchema = new Schema({
     {
       public_id: String,
       url: String,
+      caption: String, // shown under the photo on the website
+      alt: String, // describes the photo for Google Images / screen readers
+      width: Number,
+      height: Number,
     },
   ],
   youtubeurl: {

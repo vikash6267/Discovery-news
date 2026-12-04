@@ -1,15 +1,13 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import dynamic from "next/dynamic";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import "react-quill/dist/quill.snow.css";
-import { api, uploadImages, slugify, isEditorial } from "@/lib/admin";
+import { api, slugify, isEditorial, uploadInlineImages } from "@/lib/admin";
 import { useAdmin } from "./AdminContext";
 import { Card, Field, Btn, inputCls, PageTitle } from "./ui";
 import SeoPanel from "./SeoPanel";
-
-const Quill = dynamic(() => import("react-quill"), { ssr: false, loading: () => <p className="p-4 text-gray-500">एडिटर लोड हो रहा है…</p> });
+import PhotoManager from "./PhotoManager";
+import RichEditor from "./RichEditor";
 
 const TYPES = [
   ["recent-news", "ताज़ा खबर (Recent)"],
@@ -31,7 +29,7 @@ export default function NewsForm({ id }) {
   const editorial = isEditorial(user.role);
   const [f, setF] = useState(EMPTY);
   const [menu, setMenu] = useState([]);
-  const [imgUrl, setImgUrl] = useState("");
+  const editor = useRef(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(!id);
   const [notify, setNotify] = useState(false);
@@ -60,22 +58,7 @@ export default function NewsForm({ id }) {
   const subs = useMemo(() => menu.find((c) => c._id === f.category)?.subCategories || [], [menu, f.category]);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
 
-  const addFiles = async (files) => {
-    if (!files?.length) return;
-    const t = toast.loading("फोटो अपलोड हो रही है…");
-    try {
-      const up = await uploadImages(files);
-      setF((s) => ({ ...s, images: [...s.images, ...up] }));
-      toast.success("फोटो जुड़ गई", { id: t });
-    } catch (e) {
-      toast.error(`अपलोड नहीं हुई (${e.message}). नीचे फोटो का लिंक चिपकाएँ।`, { id: t });
-    }
-  };
-  const addUrl = () => {
-    if (!/^https?:\/\//.test(imgUrl)) return toast.error("सही फोटो लिंक डालें (https://…)");
-    setF((s) => ({ ...s, images: [...s.images, { url: imgUrl, public_id: "external" }] }));
-    setImgUrl("");
-  };
+  const setImages = (fn) => setF((s) => ({ ...s, images: typeof fn === "function" ? fn(s.images) : fn }));
 
   const submit = (e) => {
     e.preventDefault();
@@ -93,11 +76,13 @@ export default function NewsForm({ id }) {
     setBusy(true);
     try {
       const tag = f.tags.split(",").map((t) => t.trim()).filter(Boolean);
+      // photos pasted into the text as data are uploaded first (keeps the story small and fast)
+      const description = f.description.includes("data:image/") ? await uploadInlineImages(f.description) : f.description;
       const body = {
         ...(id ? { id } : {}),
         title: f.title, subtitle: f.subtitle, slug: f.slug.trim() || slugify(f.title), location: f.location,
         category: f.category, subcategory: f.subcategory || "", type: f.type, language: f.language,
-        description: f.description, youtubeurl: f.youtubeurl,
+        description, youtubeurl: f.youtubeurl,
         images: JSON.stringify(f.images), tag: JSON.stringify(tag.length ? tag : [f.title.split(" ")[0]]),
         seo: { ...f.seo, keywords: f.seo.keywords.split(",").map((k) => k.trim()).filter(Boolean) },
         notificationSend: notify,
@@ -143,36 +128,14 @@ export default function NewsForm({ id }) {
           <Card className="space-y-4">
             <Field label="शीर्षक *"><input required value={f.title} onChange={set("title")} className={inputCls} placeholder="खबर का शीर्षक" /></Field>
             <Field label="उप-शीर्षक"><input value={f.subtitle} onChange={set("subtitle")} className={inputCls} /></Field>
-            <Field label="खबर *">
-              <div className="rounded-lg bg-white">
-                <Quill
-                  theme="snow"
-                  value={f.description}
-                  onChange={(v) => setF((s) => ({ ...s, description: v }))}
-                  modules={{ toolbar: [[{ header: [2, 3, false] }], ["bold", "italic", "underline"], [{ list: "ordered" }, { list: "bullet" }], ["blockquote", "link"], ["clean"]] }}
-                  style={{ minHeight: 260 }}
-                />
-              </div>
-            </Field>
+            {/* a <div>, not the <label> of Field: a label would forward clicks inside the editor to its first toolbar button */}
+            <div>
+              <span className="mb-1 block text-sm font-bold text-gray-700">खबर *</span>
+              <RichEditor ref={editor} value={f.description} onChange={(v) => setF((s) => ({ ...s, description: v }))} storyPhotos={f.images} title={f.title} />
+            </div>
           </Card>
 
-          <Card className="space-y-3">
-            <h2 className="font-extrabold">फोटो</h2>
-            <div className="flex flex-wrap gap-3">
-              {f.images.map((im, i) => (
-                <div key={i} className="relative">
-                  <img src={im.url} alt="" className="h-24 w-32 rounded-lg object-cover" onError={(e) => (e.currentTarget.style.opacity = 0.3)} />
-                  <button type="button" onClick={() => setF((s) => ({ ...s, images: s.images.filter((_, k) => k !== i) }))} className="absolute -right-2 -top-2 h-6 w-6 rounded-full bg-red-600 text-xs font-bold text-white">×</button>
-                  {i === 0 && <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 text-[10px] text-white">मुख्य</span>}
-                </div>
-              ))}
-            </div>
-            <input type="file" accept="image/*" multiple onChange={(e) => addFiles(e.target.files)} className="block text-sm" />
-            <div className="flex gap-2">
-              <input value={imgUrl} onChange={(e) => setImgUrl(e.target.value)} placeholder="या फोटो का लिंक चिपकाएँ (https://…)" className={inputCls} />
-              <Btn type="button" color="dark" onClick={addUrl}>जोड़ें</Btn>
-            </div>
-          </Card>
+          <PhotoManager images={f.images} setImages={setImages} title={f.title} onInsert={(im) => editor.current?.insertImage(im)} />
           <SeoPanel f={f} setF={setF} />
         </div>
 
@@ -198,7 +161,7 @@ export default function NewsForm({ id }) {
                 {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </Field>
-            <Field label="टैग (कॉमा से अलग)"><input value={f.tags} onChange={set("tags")} className={inputCls} placeholder="भोपाल, चुनाव" /></Field>
+            <Field label="टैग (कॉमा से अलग)" hint="वेबसाइट पर नहीं दिखते – सिर्फ अंदर: Google कीवर्ड, सर्च और ‘सम्बंधित खबरें’ जोड़ने के काम आते हैं।"><input value={f.tags} onChange={set("tags")} className={inputCls} placeholder="भोपाल, चुनाव" /></Field>
             {editorial && (
               <Field label="प्रकाशन का समय (वैकल्पिक)" hint="भविष्य का समय चुनने पर खबर पहले से तैयार रहेगी और तय समय पर अपने आप लाइव होगी। खाली = तुरंत।">
                 <input type="datetime-local" value={f.publishAt} onChange={set("publishAt")} className={inputCls} />

@@ -55,6 +55,21 @@ const uniqueSlug = async (raw, excludeId) => {
   return `${base}-${Date.now().toString(36)}`;
 };
 
+// Photos: keep only the known fields (caption / alt are trimmed, size kept when known).
+const cleanImages = (raw) => {
+  const list = typeof raw === "string" ? JSON.parse(raw || "[]") : raw || [];
+  return (Array.isArray(list) ? list : [])
+    .filter((im) => im && typeof im.url === "string" && /^https?:\/\//.test(im.url))
+    .slice(0, 40)
+    .map((im) => ({
+      url: im.url,
+      public_id: String(im.public_id || ""),
+      caption: String(im.caption || "").trim().slice(0, 300),
+      alt: String(im.alt || "").trim().slice(0, 200),
+      ...(Number(im.width) > 0 ? { width: Number(im.width), height: Number(im.height) || undefined } : {}),
+    }));
+};
+
 // Function to validate category ID
 const validateCategory = async (categoryId) => {
   return await Category.exists({ _id: categoryId });
@@ -135,7 +150,7 @@ const createNews = async (req, res) => {
 
 
   // Parse images array from JSON string to JavaScript object
-  const imagesArray = JSON.parse(images);
+  const imagesArray = cleanImages(images);
 
   try {
     // Validate category ID
@@ -255,7 +270,7 @@ const updateNewsById = async (req, res) => {
   } = req.body;
 
   // Parse images array from JSON string to JavaScript object
-  const imagesArray = JSON.parse(images);
+  const imagesArray = cleanImages(images);
   const tag = JSON.parse(_tag)
   console.log("tag", tag)
 

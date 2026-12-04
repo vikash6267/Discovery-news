@@ -8,14 +8,30 @@ import AdSlot from "@/components/AdSlot";
 import SectionTitle from "@/components/SectionTitle";
 import { NewsRow } from "@/components/NewsCard";
 import { getNewsBySlug, getNewsList, getMenu, getAds, getPolls } from "@/lib/api";
-import { buildSections, sectionKeyOf, imgOf, stockImg, stripHtml, fmtDate, byLatest } from "@/lib/news";
+import { buildSections, sectionKeyOf, imgOf, stockImg, stripHtml, fmtDate, byLatest, isDeadImg } from "@/lib/news";
 import { ogImageOf } from "@/lib/seo";
 import { cleanArticleHtml } from "@/lib/sanitize";
 import VideoEmbed from "@/components/VideoEmbed";
+import ArticleGallery from "@/components/ArticleGallery";
 import { ytId } from "@/lib/youtube";
 import { SITE_URL, SITE_NAME } from "@/lib/site";
 
 export const revalidate = 60;
+
+// Story photos that still exist, with https links and an alt text for every one (Google Images / screen readers).
+const photosOf = (news) =>
+  (news.images || [])
+    .filter((im) => !isDeadImg(im?.url))
+    .map((im, i) => ({
+      url: im.url.replace(/^http:\/\//, "https://"),
+      caption: im.caption || "",
+      alt: im.alt || im.caption || (i === 0 ? news.title : `${news.title} – फोटो ${i + 1}`),
+      width: im.width || null,
+      height: im.height || null,
+    }));
+// Other photos written inside the story text.
+const bodyImages = (html) => [...html.matchAll(/<img[^>]+src="(https:[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+const wordsOf = (news) => stripHtml(news.description).split(/\s+/).filter(Boolean).length;
 
 // SEO fields written in the admin panel (Meta title / description, focus keyword, keywords, canonical, share image, noindex).
 // Anything left empty falls back to the headline / first lines of the story.
@@ -53,9 +69,17 @@ export async function generateMetadata({ params }) {
       section: news.category?.name,
       tags: m.keywords,
       modifiedTime: news.updatedAt,
-      images: [{ url: m.image, width: 1200, height: 630, alt: news.title }],
+      images: (() => {
+        const ph = photosOf(news);
+        const first = ph[0] && ph[0].url === m.image ? ph[0] : null;
+        return [
+          { url: m.image, ...(first?.width ? { width: first.width, height: first.height } : { width: 1200, height: 630 }), alt: first?.alt || news.title },
+          ...ph.filter((p) => p.url !== m.image).slice(0, 3).map((p) => ({ url: p.url, ...(p.width ? { width: p.width, height: p.height } : {}), alt: p.alt })),
+        ];
+      })(),
     },
     twitter: { card: "summary_large_image", title: m.title, description: m.description, images: [m.image] },
+    other: { "article:published_time": String(news.publish || news.createdAt || ""), ...(news.category?.name ? { "article:section": news.category.name } : {}) },
   };
 }
 
@@ -68,8 +92,17 @@ export default async function ArticlePage({ params }) {
   const section = sections.find((s) => s.key === key);
   const url = `${SITE_URL}/${news.slug}`;
   const html = cleanArticleHtml(news.description);
-  const related = list.filter((n) => sectionKeyOf(n) === key && n._id !== news._id).sort(byLatest).slice(0, 6);
-  const tags = (news.tag || []).filter((t) => t !== "demo");
+  // "सम्बंधित खबरें": same tags first (tags themselves are not shown), then the same section
+  const byTag = news._related || [];
+  const related = [...byTag, ...list.filter((n) => sectionKeyOf(n) === key && n._id !== news._id && !byTag.some((b) => b._id === n._id)).sort(byLatest)].slice(0, 6);
+  const photos = photosOf(news);
+  const lead = photos[0];
+  const wordCount = wordsOf(news);
+  const readMin = Math.max(1, Math.round(wordCount / 200));
+  const seoImages = [
+    ...photos.map((p) => ({ "@type": "ImageObject", url: p.url, ...(p.width ? { width: p.width, height: p.height } : {}), ...(p.caption ? { caption: p.caption } : {}) })),
+    ...bodyImages(html).filter((u) => !photos.some((p) => p.url === u)).slice(0, 10).map((u) => ({ "@type": "ImageObject", url: u })),
+  ];
 
   const vid = ytId(news.youtubeurl);
   const jsonLd = {
@@ -89,7 +122,10 @@ export default async function ArticlePage({ params }) {
     headline: news.title,
     description: seoOf(news).description,
     keywords: seoOf(news).keywords.join(", "),
-    image: [seoOf(news).image],
+    image: seoImages.length ? seoImages : [seoOf(news).image],
+    thumbnailUrl: seoOf(news).image,
+    wordCount,
+    ...(news.category?.name ? { articleSection: news.category.name } : {}),
     datePublished: news.publish || news.createdAt,
     dateModified: news.updatedAt || news.publish || news.createdAt,
     inLanguage: "hi-IN",
@@ -132,6 +168,7 @@ export default async function ArticlePage({ params }) {
             <span className="flex items-center gap-1.5"><FaRegClock className="text-red-600" />{fmtDate(news.publish || news.createdAt)}</span>
             <span className="flex items-center gap-1.5"><FaRegEye className="text-red-600" />{news.view ?? 0}</span>
             {news.location && <span>📍 {news.location}</span>}
+            <span title={`${wordCount} शब्द`}>⏱ {readMin} मिनट में पढ़ें</span>
           </div>
           <ShareBar url={url} title={news.title} />
         </div>
@@ -139,23 +176,16 @@ export default async function ArticlePage({ params }) {
         {news.youtubeurl ? (
           <VideoEmbed url={news.youtubeurl} title={news.title} className="mt-5" />
         ) : (
-          <figure className="mt-5">
-            <Img src={imgOf(news)} fallback={stockImg(news)} alt={news.title} priority className="max-h-[520px] w-full rounded-xl object-cover shadow-md" />
+          <figure className="mt-5" data-zoom>
+            <Img src={imgOf(news)} fallback={stockImg(news)} alt={lead?.alt || news.title} priority className="max-h-[520px] w-full cursor-zoom-in rounded-xl object-cover shadow-md" />
+            {lead?.caption && <figcaption className="story-caption">{lead.caption}</figcaption>}
           </figure>
         )}
 
         <div className="article-body mt-6" dangerouslySetInnerHTML={{ __html: html }} />
 
 
-        {tags.length > 0 && (
-          <div className="mt-6 flex flex-wrap gap-2">
-            {tags.map((t) => (
-              <Link key={t} href={`/search?q=${encodeURIComponent(t)}`} className="rounded-full bg-gray-100 px-3 py-1 text-sm text-gray-700 hover:bg-red-600 hover:text-white">
-                #{t}
-              </Link>
-            ))}
-          </div>
-        )}
+        <ArticleGallery photos={photos} gridFrom={news.youtubeurl ? 0 : 1} hide={bodyImages(html)} title={news.title} />
 
         <AdSlot ads={ads} type="article-add" className="mt-8" />
 
@@ -172,7 +202,7 @@ export default async function ArticlePage({ params }) {
         extra={
           related.length > 0 && (
             <div className="rounded-xl bg-white p-4 shadow-sm">
-              <SectionTitle as="h3">और पढ़ें{section ? `: ${section.label}` : ""}</SectionTitle>
+              <SectionTitle as="h3">{byTag.length ? "सम्बंधित खबरें" : `और पढ़ें${section ? `: ${section.label}` : ""}`}</SectionTitle>
               {related.map((n) => (
                 <NewsRow key={n._id} news={n} />
               ))}
