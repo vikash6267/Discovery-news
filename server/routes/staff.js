@@ -4,6 +4,7 @@ const { auth, requireRole, ROLES } = require("../middleware/auth");
 const c = require("../controllers/staff");
 const k = require("../controllers/compliance");
 const media = require("../controllers/media");
+const { englishSlug } = require("../controllers/slug");
 
 router.use(auth);
 
@@ -24,6 +25,7 @@ router.put("/media", S, media.save);
 router.get("/media/usage", S, media.usage);
 router.delete("/media", S, media.remove);
 router.get("/tags/popular", S, media.popularTags);
+router.get("/slug", S, englishSlug); // English link from a Hindi title
 
 // staff accounts (master admin / sub admin)
 router.get("/users", requireRole(...ROLES.MANAGE), c.listUsers);

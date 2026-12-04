@@ -32,7 +32,27 @@ export default function NewsForm({ id }) {
   const [f, setF] = useState(EMPTY);
   const [menu, setMenu] = useState([]);
   const editor = useRef(null);
-  const [library, setLibrary] = useState(null); // "featured" | "gallery" – the media window opened from the form
+  const [library, setLibrary] = useState(null);
+  // English link made from the (Hindi) title by translation; { title, slug }
+  const [auto, setAuto] = useState({ title: "", slug: "" });
+  const englishSlug = async (title, fresh = false) => {
+    if (!fresh && auto.title === title && auto.slug) return auto.slug;
+    try {
+      const d = await api(`/staff/slug?title=${encodeURIComponent(title)}`);
+      if (d.slug) setAuto({ title, slug: d.slug });
+      return d.slug || "";
+    } catch {
+      return ""; // translation not possible -> Hinglish link
+    }
+  };
+  // while the title is typed (and no link was written by hand) the English link is prepared
+  useEffect(() => {
+    const t = f.title.trim();
+    if (!t || f.slug.trim() || auto.title === t) return;
+    const timer = setTimeout(() => englishSlug(t), 700);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f.title, f.slug]); // "featured" | "gallery" – the media window opened from the form
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(!id);
   const [notify, setNotify] = useState(false);
@@ -93,9 +113,10 @@ export default function NewsForm({ id }) {
       const tag = f.tags.split(",").map((t) => t.trim()).filter(Boolean);
       // photos pasted into the text as data are uploaded first (keeps the story small and fast)
       const description = f.description.includes("data:image/") ? await uploadInlineImages(f.description) : f.description;
+      const slug = f.slug.trim() || (await englishSlug(f.title.trim())) || slugify(f.title);
       const body = {
         ...(id ? { id } : {}),
-        title: f.title, subtitle: f.subtitle, slug: f.slug.trim() || slugify(f.title), location: f.location,
+        title: f.title, subtitle: f.subtitle, slug, location: f.location,
         category: f.category, subcategory: f.subcategory || "", type: f.type, language: f.language,
         description, youtubeurl: f.youtubeurl,
         images: JSON.stringify(f.images), tag: JSON.stringify(tag.length ? tag : [f.title.split(" ")[0]]),
@@ -204,7 +225,24 @@ export default function NewsForm({ id }) {
                 <input type="datetime-local" value={f.publishAt} onChange={set("publishAt")} className={inputCls} />
               </Field>
             )}
-            <Field label="URL स्लग" hint="शीर्षक (हिंदी या English) से अपने आप बनता है। लिंक पहले से मौजूद हो तो पीछे -2, -3 जुड़ जाता है, इसलिए सेव में कभी error नहीं आता।"><input value={f.slug} onChange={set("slug")} className={inputCls} placeholder={slugify(f.title) || "auto"} /></Field>
+            <Field label="URL स्लग (English लिंक)" hint="हिंदी शीर्षक का English अनुवाद करके अपने आप बनता है (खाली छोड़ें तो यही लगेगा)। लिंक पहले से मौजूद हो तो पीछे -2, -3 जुड़ जाता है।">
+                <div className="flex gap-2">
+                  <input value={f.slug} onChange={set("slug")} className={inputCls} placeholder={(auto.title === f.title.trim() && auto.slug) || slugify(f.title) || "auto"} />
+                  <button
+                    type="button"
+                    title="शीर्षक से English लिंक बनाएँ"
+                    onClick={async () => {
+                      if (!f.title.trim()) return toast.error("पहले शीर्षक लिखें");
+                      const s = await englishSlug(f.title.trim(), true);
+                      if (s) setF((x) => ({ ...x, slug: s }));
+                      else toast.error("अनुवाद नहीं हो पाया – लिंक खुद लिखें");
+                    }}
+                    className="shrink-0 rounded-lg border border-gray-300 px-3 text-sm font-semibold hover:bg-gray-50"
+                  >
+                    🔄 English
+                  </button>
+                </div>
+              </Field>
             <Field label="YouTube लिंक (वैकल्पिक)"><input value={f.youtubeurl} onChange={set("youtubeurl")} className={inputCls} /></Field>
             {!id && editorial && (
               <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> नोटिफिकेशन भेजें</label>
