@@ -3,6 +3,7 @@ const router = express.Router();
 const { auth, requireRole, ROLES } = require("../middleware/auth");
 const c = require("../controllers/staff");
 const k = require("../controllers/compliance");
+const media = require("../controllers/media");
 
 router.use(auth);
 
@@ -15,6 +16,14 @@ router.get("/news/:id", requireRole(...ROLES.STAFF), c.getNews);
 router.put("/news/:id/approve", requireRole(...ROLES.EDITORIAL), c.approve);
 router.put("/news/:id/reject", requireRole(...ROLES.EDITORIAL), c.reject);
 router.put("/news/:id/unpublish", requireRole(...ROLES.EDITORIAL), c.unpublish);
+
+// media library + tags (every staff role; edit / delete rules are inside the controller)
+const S = requireRole(...ROLES.STAFF);
+router.get("/media", S, media.list);
+router.put("/media", S, media.save);
+router.get("/media/usage", S, media.usage);
+router.delete("/media", S, media.remove);
+router.get("/tags/popular", S, media.popularTags);
 
 // staff accounts (master admin / sub admin)
 router.get("/users", requireRole(...ROLES.MANAGE), c.listUsers);

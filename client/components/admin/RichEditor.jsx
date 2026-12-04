@@ -6,6 +6,7 @@ import "react-quill/dist/quill.snow.css";
 import { uploadEach } from "@/lib/admin";
 import { ytId } from "@/lib/youtube";
 import { Btn, inputCls } from "./ui";
+import MediaLibrary from "./MediaLibrary";
 
 // alignment like WordPress: none / left (text wraps) / centre / right (text wraps)
 const LAYOUTS = [
@@ -41,7 +42,13 @@ function registerFormats(Quill) {
       img.setAttribute("alt", v.alt || "");
       if (v.width) img.setAttribute("width", v.width);
       if (v.height) img.setAttribute("height", v.height);
-      node.appendChild(img);
+      if (v.link) {
+        // "Link to": the photo opens a page / the full photo (like WordPress)
+        const a = document.createElement("a");
+        a.setAttribute("href", v.link);
+        a.appendChild(img);
+        node.appendChild(a);
+      } else node.appendChild(img);
       if (v.caption) {
         const cap = document.createElement("figcaption");
         cap.textContent = v.caption;
@@ -55,6 +62,7 @@ function registerFormats(Quill) {
       return {
         src: img.getAttribute("src"),
         alt: img.getAttribute("alt") || "",
+        link: node.querySelector("a")?.getAttribute("href") || "",
         width: img.getAttribute("width") || "",
         height: img.getAttribute("height") || "",
         caption: node.querySelector("figcaption")?.textContent || "",
@@ -89,11 +97,13 @@ const words = (html = "") => html.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " 
  *  - click a photo inside the text to select it: drag its handles to resize, toolbar for align / size / caption / delete
  *  - double-click a photo to change its caption / alt text
  */
-const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos = [], title = "" }, ref) {
+const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos = [], title = "", onGallery, onFeatured }, ref) {
   const rq = useRef(null);
   const at = useRef(0); // where the next photo / video goes
   const [dlg, setDlg] = useState(null); // photo dialog: { edit: index|null, v: {src, alt, caption, layout, width, height} }
   const [video, setVideo] = useState(null); // video dialog: url string
+  const [media, setMedia] = useState(false); // WordPress-style "Add Media" window
+  const [code, setCode] = useState(false); // Visual / Code (HTML) tab
   const [busy, setBusy] = useState("");
   const wrap = useRef(null);
   const selNode = useRef(null); // the <figure> that is selected in the editor
@@ -324,7 +334,7 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
         handlers: {
           image: () => {
             remember();
-            setDlg({ edit: null, v: { src: "", alt: "", caption: "", layout: "", size: 100, width: "", height: "" } });
+            setMedia(true);
           },
           video: () => {
             remember();
@@ -338,9 +348,30 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
     []
   );
 
+  // result of the "Add Media" window
+  const mediaDone = (items, set, mode) => {
+    setMedia(false);
+    if (mode === "featured") return onFeatured?.(items[0]);
+    if (mode === "gallery") return onGallery?.(items);
+    items.forEach((im) =>
+      insertFigure({
+        src: im.url,
+        alt: im.alt || "",
+        caption: im.caption || "",
+        layout: set.layout,
+        size: set.size,
+        link: set.link === "file" ? im.url : set.link,
+        width: im.width || "",
+        height: im.height || "",
+      })
+    );
+    if (items.length) toast.success(items.length > 1 ? `${items.length} फोटो खबर में जुड़ गईं` : "फोटो खबर में जुड़ गई");
+  };
+
   const saveFigure = () => {
-    const v = { ...dlg.v, size: clampSize(dlg.v.size) };
+    const v = { ...dlg.v, size: clampSize(dlg.v.size), link: (dlg.v.link || "").trim() };
     if (!v.src) return toast.error("पहले फोटो चुनें");
+    if (v.link && !/^https?:\/\//.test(v.link)) return toast.error("लिंक https:// से शुरू होना चाहिए");
     const q = quill();
     if (dlg.edit !== null) {
       q.deleteText(dlg.edit, 1, "user");
@@ -368,7 +399,33 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
 
   return (
     <div ref={wrap} className="admin-editor relative rounded-lg bg-white">
-      <ReactQuill forwardedRef={rq} theme="snow" value={value} onChange={onChange} modules={modules} placeholder="खबर यहाँ लिखें… फोटो को सीधे यहाँ चिपका (Ctrl+V) या खींचकर छोड़ भी सकते हैं।" />
+      {/* like WordPress: [Add Media] on the left, Visual | Code tabs on the right */}
+      <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
+        <button type="button" onClick={() => { if (!code) remember(); setMedia(true); }} className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-gray-50 px-3 py-1.5 text-sm font-semibold text-gray-800 hover:border-blue-600 hover:text-blue-700">
+          <span aria-hidden>📷</span> फोटो जोड़ें (Add Media)
+        </button>
+        <div className="flex text-sm">
+          {[[false, "Visual"], [true, "Code (HTML)"]].map(([c, l]) => (
+            <button key={l} type="button" onClick={() => { setCode(c); select(null); }} className={`-mb-2 rounded-t-md border px-3 py-1.5 ${code === c ? "border-gray-300 border-b-white bg-white font-bold" : "border-transparent bg-gray-100 text-gray-600 hover:text-black"}`}>
+              {l}
+            </button>
+          ))}
+        </div>
+      </div>
+      {code && (
+        <textarea
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          spellCheck={false}
+          className="block min-h-[380px] w-full rounded-md border border-gray-300 bg-gray-50 p-3 font-mono text-[13px] leading-6 outline-none focus:border-blue-600"
+        />
+      )}
+      <div className={code ? "hidden" : ""}>
+        <ReactQuill forwardedRef={rq} theme="snow" value={value} onChange={onChange} modules={modules} placeholder="खबर यहाँ लिखें… फोटो को सीधे यहाँ चिपका (Ctrl+V) या खींचकर छोड़ भी सकते हैं।" />
+      </div>
+      {media && (
+        <MediaLibrary modal modes={["insert", "gallery", "featured"]} mode="insert" title={title} onClose={() => setMedia(false)} onDone={mediaDone} />
+      )}
 
       {/* ---------- selected photo: frame + resize handles + toolbar ---------- */}
       {box && (
@@ -507,6 +564,10 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
                   <label className="block">
                     <span className="mb-1 block text-sm font-bold text-gray-700">Alt text (Google के लिए)</span>
                     <input value={dlg.v.alt} onChange={setV("alt")} maxLength={200} className={inputCls} placeholder={title ? `खाली = “${title.slice(0, 40)}…”` : "फोटो में क्या है"} />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-sm font-bold text-gray-700">लिंक (वैकल्पिक)</span>
+                    <input value={dlg.v.link || ""} onChange={setV("link")} className={inputCls} placeholder="https://… (फोटो पर क्लिक करने से खुलेगा)" />
                   </label>
                   <div>
                     <span className="mb-1 block text-sm font-bold text-gray-700">जगह (Align)</span>

@@ -6,8 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Toaster } from "react-hot-toast";
 import {
   FaTachometerAlt, FaNewspaper, FaPlusCircle, FaClipboardCheck, FaUsers, FaListUl, FaAd, FaBroadcastTower,
-  FaPoll, FaImages, FaVideo, FaSignOutAlt, FaBalanceScale, FaFileAlt, FaShieldAlt, FaExternalLinkAlt, FaBars, FaAngleDoubleLeft, FaAngleDoubleRight, FaTimes,
-} from "react-icons/fa";
+  FaPoll, FaImages, FaVideo, FaSignOutAlt, FaBalanceScale, FaFileAlt, FaShieldAlt, FaExternalLinkAlt, FaBars, FaAngleDoubleLeft, FaAngleDoubleRight, FaTimes, FaPhotoVideo } from "react-icons/fa";
 import logo from "@/public/logo.png";
 import { getSession, clearSession, api, ROLE_LABELS, isEditorial, isManager } from "@/lib/admin";
 import { AdminContext } from "@/components/admin/AdminContext";
@@ -22,6 +21,7 @@ const GROUPS = [
     items: [
       { href: "/admin/news/new", label: "नई खबर लिखें", icon: FaPlusCircle, show: () => true },
       { href: "/admin/news", label: "सभी खबरें", icon: FaNewspaper, show: () => true, exact: true },
+      { href: "/admin/media", label: "मीडिया लाइब्रेरी", icon: FaPhotoVideo, show: () => true },
       { href: "/admin/review", label: "संपादकीय (अप्रूवल)", icon: FaClipboardCheck, show: (r) => isEditorial(r), badge: true },
     ],
   },

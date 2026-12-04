@@ -1,4 +1,5 @@
 const { uploadImage } = require("../config/imageUploader");
+const { record } = require("./media");
 
 // Single image: field name "thumbnail"
 exports.imageUpload = async (req, res) => {
@@ -8,6 +9,7 @@ exports.imageUpload = async (req, res) => {
       return res.status(400).json({ success: false, message: "Send one image in the field 'thumbnail'" });
     }
     const thumbnailImage = await uploadImage(thumbnail);
+    await record(thumbnailImage, thumbnail, req.account); // add to the media library
     res.status(200).json({ success: true, message: "Image upload successfully", thumbnailImage });
   } catch (error) {
     console.error("Image upload error:", error.message);
@@ -24,7 +26,9 @@ exports.uploadImages = async (req, res) => {
     const files = Array.isArray(req.files.thumbnail) ? req.files.thumbnail : [req.files.thumbnail];
     const images = [];
     for (const file of files) {
-      images.push(await uploadImage(file));
+      const img = await uploadImage(file);
+      await record(img, file, req.account); // add to the media library
+      images.push(img);
     }
     res.status(200).json({ success: true, message: "Images uploaded successfully", images });
   } catch (error) {

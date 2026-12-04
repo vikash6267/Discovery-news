@@ -8,6 +8,8 @@ import { Card, Field, Btn, inputCls, PageTitle } from "./ui";
 import SeoPanel from "./SeoPanel";
 import PhotoManager from "./PhotoManager";
 import RichEditor from "./RichEditor";
+import MediaLibrary from "./MediaLibrary";
+import TagInput from "./TagInput";
 
 const TYPES = [
   ["recent-news", "ताज़ा खबर (Recent)"],
@@ -30,6 +32,7 @@ export default function NewsForm({ id }) {
   const [f, setF] = useState(EMPTY);
   const [menu, setMenu] = useState([]);
   const editor = useRef(null);
+  const [library, setLibrary] = useState(null); // "featured" | "gallery" – the media window opened from the form
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(!id);
   const [notify, setNotify] = useState(false);
@@ -59,6 +62,18 @@ export default function NewsForm({ id }) {
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   const setImages = (fn) => setF((s) => ({ ...s, images: typeof fn === "function" ? fn(s.images) : fn }));
+  const asPhoto = (im) => ({ url: im.url, public_id: im.key || im.public_id || "", caption: im.caption || "", alt: im.alt || "", ...(im.width ? { width: im.width, height: im.height } : {}) });
+  // gallery: add photos chosen in the media library (no duplicates)
+  const addToGallery = (items) => {
+    setImages((cur) => [...cur, ...items.filter((i) => !cur.some((c) => c.url === i.url)).map(asPhoto)]);
+    toast.success(`${items.length} फोटो गैलरी में जुड़ गई`);
+  };
+  // featured image = the first photo
+  const setFeatured = (im) => {
+    if (!im) return;
+    setImages((cur) => [asPhoto({ ...(cur.find((c) => c.url === im.url) || {}), ...im }), ...cur.filter((c) => c.url !== im.url)]);
+    toast.success("मुख्य फोटो सेट हो गई");
+  };
 
   const submit = (e) => {
     e.preventDefault();
@@ -131,15 +146,33 @@ export default function NewsForm({ id }) {
             {/* a <div>, not the <label> of Field: a label would forward clicks inside the editor to its first toolbar button */}
             <div>
               <span className="mb-1 block text-sm font-bold text-gray-700">खबर *</span>
-              <RichEditor ref={editor} value={f.description} onChange={(v) => setF((s) => ({ ...s, description: v }))} storyPhotos={f.images} title={f.title} />
+              <RichEditor ref={editor} value={f.description} onChange={(v) => setF((s) => ({ ...s, description: v }))} storyPhotos={f.images} title={f.title} onGallery={addToGallery} onFeatured={setFeatured} />
             </div>
           </Card>
 
-          <PhotoManager images={f.images} setImages={setImages} title={f.title} onInsert={(im) => editor.current?.insertImage(im)} />
+          <PhotoManager images={f.images} setImages={setImages} title={f.title} onInsert={(im) => editor.current?.insertImage(im)} onLibrary={() => setLibrary("gallery")} />
           <SeoPanel f={f} setF={setF} />
         </div>
 
         <div className="space-y-4">
+          {/* like WordPress "Featured image" */}
+          <Card className="space-y-2">
+            <h2 className="font-extrabold">मुख्य फोटो (Featured image)</h2>
+            {f.images[0] ? (
+              <>
+                <button type="button" onClick={() => setLibrary("featured")} className="block w-full overflow-hidden rounded-lg border" title="मुख्य फोटो बदलें">
+                  <img src={f.images[0].url} alt="" className="aspect-video w-full object-cover" />
+                </button>
+                <p className="text-xs text-gray-500">फोटो पर क्लिक करके बदलें। यही खबर में सबसे ऊपर, होम पेज कार्ड और WhatsApp / Facebook शेयर में दिखेगी।</p>
+                <div className="flex gap-3 text-sm">
+                  <button type="button" onClick={() => setLibrary("featured")} className="text-blue-700 underline">मुख्य फोटो बदलें</button>
+                  <button type="button" onClick={() => setImages((cur) => cur.slice(1))} className="text-red-600 underline">मुख्य फोटो हटाएँ</button>
+                </div>
+              </>
+            ) : (
+              <button type="button" onClick={() => setLibrary("featured")} className="text-sm font-semibold text-blue-700 underline">मुख्य फोटो सेट करें</button>
+            )}
+          </Card>
           <Card className="space-y-4">
             <Field label="कैटेगरी *">
               <select required value={f.category} onChange={(e) => setF((s) => ({ ...s, category: e.target.value, subcategory: "" }))} className={inputCls}>
@@ -161,7 +194,11 @@ export default function NewsForm({ id }) {
                 {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </Field>
-            <Field label="टैग (कॉमा से अलग)" hint="वेबसाइट पर नहीं दिखते – सिर्फ अंदर: Google कीवर्ड, सर्च और ‘सम्बंधित खबरें’ जोड़ने के काम आते हैं।"><input value={f.tags} onChange={set("tags")} className={inputCls} placeholder="भोपाल, चुनाव" /></Field>
+            <div>
+              <span className="mb-1 block text-sm font-bold text-gray-700">टैग (Tags)</span>
+              <TagInput value={f.tags} onChange={(v) => setF((s) => ({ ...s, tags: v }))} />
+              <span className="mt-1 block text-xs text-gray-500">वेबसाइट पर नहीं दिखते – सिर्फ अंदर: Google कीवर्ड, सर्च और ‘सम्बंधित खबरें’ के काम आते हैं।</span>
+            </div>
             {editorial && (
               <Field label="प्रकाशन का समय (वैकल्पिक)" hint="भविष्य का समय चुनने पर खबर पहले से तैयार रहेगी और तय समय पर अपने आप लाइव होगी। खाली = तुरंत।">
                 <input type="datetime-local" value={f.publishAt} onChange={set("publishAt")} className={inputCls} />
@@ -175,6 +212,19 @@ export default function NewsForm({ id }) {
           </Card>
         </div>
       </div>
+      {library && (
+        <MediaLibrary
+          modal
+          mode={library}
+          modes={[library]}
+          onClose={() => setLibrary(null)}
+          onDone={(items, _set, mode) => {
+            setLibrary(null);
+            if (mode === "featured") setFeatured(items[0]);
+            else addToGallery(items);
+          }}
+        />
+      )}
     </form>
   );
 }

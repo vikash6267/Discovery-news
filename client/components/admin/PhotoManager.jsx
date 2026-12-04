@@ -11,7 +11,7 @@ import { Card, Btn, inputCls } from "./ui";
  *  - every photo has a caption (shown under it) and an alt text (for Google Images)
  *  - drag a card (or use ‹ ›) to change the order; "खबर में डालें" puts the photo inside the story text
  */
-export default function PhotoManager({ images, setImages, title, onInsert }) {
+export default function PhotoManager({ images, setImages, title, onInsert, onLibrary }) {
   const [drag, setDrag] = useState(false);
   const [progress, setProgress] = useState(null); // { done, total }
   const [url, setUrl] = useState("");
@@ -56,7 +56,10 @@ export default function PhotoManager({ images, setImages, title, onInsert }) {
           <h2 className="font-extrabold">फोटो / गैलरी</h2>
           <p className="text-sm text-gray-500">पहली फोटो = मुख्य फोटो (खबर में सबसे ऊपर और शेयर में)। बाकी फोटो खबर के नीचे गैलरी में दिखेंगी।</p>
         </div>
-        {images.length > 0 && <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-600">{images.length} फोटो</span>}
+        <div className="flex items-center gap-2">
+          {images.length > 0 && <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-600">{images.length} फोटो</span>}
+          {onLibrary && <Btn type="button" color="gray" onClick={onLibrary}>मीडिया लाइब्रेरी से चुनें</Btn>}
+        </div>
       </div>
 
       {/* drop zone */}

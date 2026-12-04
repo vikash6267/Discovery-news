@@ -91,10 +91,18 @@ exports.uploadImage = async (file, folder) => {
     );
 
     const url = publicUrl(key);
-    return { secure_url: url, url, public_id: key, ...(width ? { width, height } : {}) };
+    return { secure_url: url, url, public_id: key, bytes: body.length, mime: contentType, ...(width ? { width, height } : {}) };
   } finally {
     fs.promises.unlink(file.tempFilePath).catch(() => {});
   }
+};
+
+// Deletes a photo this site uploaded (only keys inside our own base folder are ever touched).
+exports.deleteImage = async (key) => {
+  if (!key || !env.bucket() || !String(key).startsWith(`${env.base()}/`)) return false;
+  const { DeleteObjectCommand } = require("@aws-sdk/client-s3");
+  await getClient().send(new DeleteObjectCommand({ Bucket: env.bucket(), Key: key }));
+  return true;
 };
 
 exports.s3Configured = () => Boolean(env.bucket());

@@ -16,7 +16,8 @@ export default function ArticleGallery({ photos = [], gridFrom = 1, hide = [], t
 
   // the viewer slides through: story photos (main first), then any other photo inside the text
   useEffect(() => {
-    const bodyImgs = [...document.querySelectorAll(zoomSelector)];
+    // a photo that links somewhere (set in the editor) keeps its link and does not open the viewer
+    const bodyImgs = [...document.querySelectorAll(zoomSelector)].filter((img) => !img.closest("a"));
     const extra = bodyImgs.map((img) => ({ url: img.currentSrc || img.src, alt: img.alt, caption: img.closest("figure")?.querySelector("figcaption")?.textContent || "" }));
     const all = [...photos, ...extra.filter((e) => !photos.some((im) => im.url === e.url))];
     setList(all);

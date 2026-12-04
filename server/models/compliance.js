@@ -125,6 +125,7 @@ const reportSchema = new Schema(
 );
 
 module.exports = {
+  scoped, // also used by models/media.js
   SitePage: scoped("SitePage", sitePageSchema, "page", ["slug"]),
   SiteSettings: scoped("SiteSettings", settingsSchema, "settings", ["key"]),
   Counter: scoped("Counter", counterSchema, "counter"),
