@@ -1,5 +1,14 @@
-import { format } from "date-fns";
 import { POLICY_LINKS } from "./site";
+
+const newsDateFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
 
 export const truncate = (text = "", words = 12) => {
   const w = String(text).split(" ");
@@ -8,7 +17,10 @@ export const truncate = (text = "", words = 12) => {
 
 export const fmtDate = (d) => {
   const date = new Date(d);
-  return isNaN(date.getTime()) ? "" : format(date, "d MMM yyyy, h:mm a");
+  if (isNaN(date.getTime())) return "";
+  const parts = newsDateFormatter.formatToParts(date);
+  const part = (type) => parts.find((item) => item.type === type)?.value || "";
+  return `${part("day")} ${part("month")} ${part("year")}, ${part("hour")}:${part("minute")} ${part("dayPeriod").toUpperCase()}`;
 };
 
 export const byLatest = (a, b) => new Date(b.publish || b.createdAt) - new Date(a.publish || a.createdAt);
