@@ -1,14 +1,25 @@
-import { format } from "date-fns";
 import { POLICY_LINKS } from "./site";
+
+const IST_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
 
 export const truncate = (text = "", words = 12) => {
   const w = String(text).split(" ");
   return w.length > words ? `${w.slice(0, words).join(" ")}…` : text;
 };
 
+/** Format a timestamp in IST (Asia/Kolkata) so SSR on UTC servers matches local Indian time. */
 export const fmtDate = (d) => {
   const date = new Date(d);
-  return isNaN(date.getTime()) ? "" : format(date, "d MMM yyyy, h:mm a");
+  if (isNaN(date.getTime())) return "";
+  return IST_FMT.format(date).replace(/\b(am|pm)\b/i, (m) => m.toUpperCase());
 };
 
 export const byLatest = (a, b) => new Date(b.publish || b.createdAt) - new Date(a.publish || a.createdAt);
