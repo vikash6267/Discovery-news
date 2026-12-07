@@ -23,7 +23,7 @@ const TYPES = [
 const pad = (n) => String(n).padStart(2, "0");
 const toLocal = (d) => { const x = new Date(d); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`; };
 
-const EMPTY = { title: "", subtitle: "", slug: "", location: "", category: "", subcategory: "", type: "recent-news", language: "Hindi", description: "", youtubeurl: "", tags: "", images: [], publishAt: "", seo: { title: "", description: "", focusKeyword: "", keywords: "", canonical: "", ogImage: "", noindex: false } };
+const EMPTY = { title: "", subtitle: "", slug: "", location: "", category: "", extraCategories: [], subcategory: "", type: "recent-news", language: "Hindi", description: "", youtubeurl: "", tags: "", images: [], publishAt: "", seo: { title: "", description: "", focusKeyword: "", keywords: "", canonical: "", ogImage: "", noindex: false } };
 
 export default function NewsForm({ id }) {
   const { user } = useAdmin();
@@ -65,7 +65,9 @@ export default function NewsForm({ id }) {
         .then(({ news: n }) => {
           setF({
             title: n.title || "", subtitle: n.subtitle || "", slug: n.slug || "", location: n.location || "",
-            category: n.category || "", subcategory: n.subcategory || "", type: n.type || "recent-news",
+            category: n.category || "",
+            extraCategories: (n.extraCategories || []).map((c) => (typeof c === "object" ? c._id : c)).filter(Boolean),
+            subcategory: n.subcategory || "", type: n.type || "recent-news",
             language: n.language || "Hindi", description: n.description || "", youtubeurl: n.youtubeurl || "",
             tags: (n.tag || []).join(", "), images: n.images || [],
             seo: { ...EMPTY.seo, ...(n.seo || {}), keywords: (n.seo?.keywords || []).join(", ") },
@@ -117,7 +119,9 @@ export default function NewsForm({ id }) {
       const body = {
         ...(id ? { id } : {}),
         title: f.title, subtitle: f.subtitle, slug, location: f.location,
-        category: f.category, subcategory: f.subcategory || "", type: f.type, language: f.language,
+        category: f.category,
+        extraCategories: JSON.stringify(f.extraCategories.filter((x) => x && x !== f.category)),
+        subcategory: f.subcategory || "", type: f.type, language: f.language,
         description, youtubeurl: f.youtubeurl,
         images: JSON.stringify(f.images), tag: JSON.stringify(tag.length ? tag : [f.title.split(" ")[0]]),
         seo: { ...f.seo, keywords: f.seo.keywords.split(",").map((k) => k.trim()).filter(Boolean) },
@@ -195,12 +199,38 @@ export default function NewsForm({ id }) {
             )}
           </Card>
           <Card className="space-y-4">
-            <Field label="कैटेगरी *">
-              <select required value={f.category} onChange={(e) => setF((s) => ({ ...s, category: e.target.value, subcategory: "" }))} className={inputCls}>
+            <Field label="प्राइमरी कैटेगरी *">
+              <select required value={f.category} onChange={(e) => setF((s) => ({ ...s, category: e.target.value, extraCategories: s.extraCategories.filter((x) => x !== e.target.value), subcategory: "" }))} className={inputCls}>
                 <option value="">— चुनें —</option>
                 {menu.map((c) => <option key={c._id} value={c._id}>{c.name}{c.kind === "division" ? " (संभाग)" : ""}</option>)}
               </select>
             </Field>
+            {menu.length > 0 && (
+              <div>
+                <span className="mb-1 block text-sm font-bold text-gray-700">अतिरिक्त कैटेगरी (वैकल्पिक)</span>
+                <div className="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-gray-300 bg-gray-50 p-2 text-xs">
+                  {menu.filter((c) => c._id !== f.category).map((c) => {
+                    const checked = f.extraCategories.includes(c._id);
+                    return (
+                      <label key={c._id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-white">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setF((s) => ({
+                              ...s,
+                              extraCategories: e.target.checked ? [...s.extraCategories, c._id] : s.extraCategories.filter((x) => x !== c._id),
+                            }))
+                          }
+                        />
+                        <span>{c.name}{c.kind === "division" ? " (संभाग)" : ""}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <span className="mt-1 block text-xs text-gray-500">यह खबर प्राइमरी के साथ-साथ चुनी हुई दूसरी कैटेगरी में भी दिखेगी।</span>
+              </div>
+            )}
             {subs.length > 0 && (
               <Field label="जिला / सब-कैटेगरी" hint="संभाग चुनने पर यहाँ उसके जिले आएँगे। मध्य प्रदेश की खबर संभाग + जिला चुनकर डालें; बाकी राज्यों की खबर ‘देश’ में जुड़ती है।">
                 <select value={f.subcategory} onChange={set("subcategory")} className={inputCls}>

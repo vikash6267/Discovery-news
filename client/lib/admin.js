@@ -73,6 +73,26 @@ export async function uploadImages(files) {
   return (data.images || []).map((i) => ({ url: i.secure_url || i.url, public_id: i.public_id || "", ...(i.width ? { width: i.width, height: i.height } : {}) }));
 }
 
+/** Upload one or more video files through the API (S3). Returns [{ url, public_id, mime }]. */
+export async function uploadVideos(files, onProgress) {
+  const list = [...files].filter((f) => f.type.startsWith("video/"));
+  const videos = [];
+  const failed = [];
+  for (let i = 0; i < list.length; i++) {
+    onProgress?.(i, list.length);
+    try {
+      const form = new FormData();
+      form.append("video", list[i]);
+      const data = await api("/image/video", { method: "POST", form });
+      if (data.video) videos.push({ url: data.video.secure_url || data.video.url, public_id: data.video.public_id || "", mime: data.video.mime || list[i].type });
+    } catch (e) {
+      failed.push(`${list[i].name}: ${e.message}`);
+    }
+    onProgress?.(i + 1, list.length);
+  }
+  return { videos, failed };
+}
+
 /** Uploads photos separately, 3 at a time (one bad photo does not stop the rest). onProgress(done, total). */
 export async function uploadEach(files, onProgress) {
   const list = [...files].filter((f) => f.type.startsWith("image/"));

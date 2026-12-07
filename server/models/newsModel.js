@@ -54,6 +54,12 @@ const newsSchema = new Schema({
     ref: 'Category',
     required: true,
   },
+  extraCategories: [
+    {
+      type: Schema.Types.ObjectId,
+      ref: 'Category',
+    },
+  ],
   subcategory: {
     type: Schema.Types.ObjectId,
     ref: 'SubCategory',
@@ -145,6 +151,7 @@ const newsSchema = new Schema({
 // indexes for the public/staff list queries
 newsSchema.index({ status: 1, publish: -1 });
 newsSchema.index({ category: 1, publish: -1 });
+newsSchema.index({ extraCategories: 1, publish: -1 });
 newsSchema.index({ subcategory: 1, publish: -1 });
 newsSchema.index({ type: 1, publish: -1 });
 newsSchema.index({ submittedBy: 1, createdAt: -1 });

@@ -5,7 +5,7 @@ import { NewsCard } from "@/components/NewsCard";
 import Sidebar from "@/components/Sidebar";
 import AdSlot from "@/components/AdSlot";
 import { getNewsList, getMenu, getAds, getPolls } from "@/lib/api";
-import { findSection, divisionsOf, sectionKeyOf, byLatest } from "@/lib/news";
+import { findSection, divisionsOf, sectionKeysOf, byLatest } from "@/lib/news";
 import { buildMeta, ogImageOf } from "@/lib/seo";
 import { SITE_URL } from "@/lib/site";
 
@@ -19,8 +19,8 @@ async function load(id, district) {
   let items = [];
   if (section) {
     items = section.kind === "division"
-      ? list.filter((n) => n?.category?._id === id && (!sub || n?.subcategory?._id === sub._id))
-      : list.filter((n) => sectionKeyOf(n) === section.key);
+      ? list.filter((n) => (n?.category?._id === id || (n?.extraCategories || []).some((c) => c?._id === id)) && (!sub || n?.subcategory?._id === sub._id))
+      : list.filter((n) => sectionKeysOf(n).includes(section.key));
     items = items.sort(byLatest);
   }
   return { menu, list, section, sub, items };

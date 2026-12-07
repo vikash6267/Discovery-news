@@ -173,12 +173,18 @@ const createNews = async (req, res) => {
     const status = isDraft ? "draft" : canPublish ? "approved" : "pending";
     const active = true;
     const publishAt = canPublish ? parsePublishAt(req.body.publishAt) : null; // editors may schedule a future time
+    let extraCategories = [];
+    if (req.body.extraCategories) {
+      const raw = typeof req.body.extraCategories === "string" ? JSON.parse(req.body.extraCategories) : req.body.extraCategories;
+      if (Array.isArray(raw)) extraCategories = [...new Set(raw.map(String))].filter((id) => id && id !== String(category) && mongoose.Types.ObjectId.isValid(id));
+    }
     const finalSlug = await uniqueSlug(slug);
     const newNews = new News({
       title,
       subtitle,
       location,
       category,
+      extraCategories,
       subcategory: subcategory || null,
       language,
       type,
@@ -306,11 +312,20 @@ const updateNewsById = async (req, res) => {
       return res.status(400).json({ success: false, message: 'प्रकाशित / समीक्षा वाली खबर को ड्राफ्ट नहीं बनाया जा सकता' });
     }
 
+    let extraCategories = existing.extraCategories || [];
+    if (req.body.extraCategories !== undefined) {
+      const raw = typeof req.body.extraCategories === "string" ? JSON.parse(req.body.extraCategories) : req.body.extraCategories;
+      extraCategories = Array.isArray(raw)
+        ? [...new Set(raw.map(String))].filter((id) => id && id !== String(category) && mongoose.Types.ObjectId.isValid(id))
+        : [];
+    }
+
     const updatedFields = {
       title,
       subtitle,
       location,
       category,
+      extraCategories,
       subcategory: subcategory || null,
       tag,
       slug: await uniqueSlug(slug, newsId),

@@ -1,4 +1,4 @@
-const { uploadImage } = require("../config/imageUploader");
+const { uploadImage, uploadVideo } = require("../config/imageUploader");
 const { record } = require("./media");
 
 // Single image: field name "thumbnail"
@@ -14,6 +14,23 @@ exports.imageUpload = async (req, res) => {
   } catch (error) {
     console.error("Image upload error:", error.message);
     res.status(500).json({ success: false, message: error.message || "Image upload failed" });
+  }
+};
+
+// One or many videos: field name "video" (or "file" / "thumbnail")
+exports.videoUpload = async (req, res) => {
+  try {
+    const raw = req.files && (req.files.video || req.files.file || req.files.thumbnail);
+    if (!raw) return res.status(400).json({ success: false, message: "No video file was uploaded." });
+    const files = Array.isArray(raw) ? raw : [raw];
+    const videos = [];
+    for (const file of files) {
+      videos.push(await uploadVideo(file));
+    }
+    res.status(200).json({ success: true, message: "Videos uploaded successfully", videos, video: videos[0] });
+  } catch (error) {
+    console.error("Video upload error:", error.message);
+    res.status(500).json({ success: false, message: error.message || "Video upload failed" });
   }
 };
 
@@ -34,5 +51,22 @@ exports.uploadImages = async (req, res) => {
   } catch (error) {
     console.error("Image upload error:", error.message);
     res.status(500).json({ success: false, message: error.message || "Image upload failed" });
+  }
+};
+
+// One or many videos: field name "video" (or "file" / "thumbnail")
+exports.videoUpload = async (req, res) => {
+  try {
+    const raw = req.files && (req.files.video || req.files.file || req.files.thumbnail);
+    if (!raw) return res.status(400).json({ success: false, message: "No video file was uploaded." });
+    const files = Array.isArray(raw) ? raw : [raw];
+    const videos = [];
+    for (const file of files) {
+      videos.push(await uploadVideo(file));
+    }
+    res.status(200).json({ success: true, message: "Videos uploaded successfully", videos, video: videos[0] });
+  } catch (error) {
+    console.error("Video upload error:", error.message);
+    res.status(500).json({ success: false, message: error.message || "Video upload failed" });
   }
 };

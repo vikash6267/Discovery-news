@@ -102,7 +102,7 @@ body {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
 .breaking-marquee-track {
-  animation: breaking-marquee 30s linear infinite;
+  animation: breaking-marquee 140s linear infinite;
 }
 .breaking-marquee:hover .breaking-marquee-track,
 .breaking-marquee:focus-within .breaking-marquee-track {
@@ -114,4 +114,30 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .breaking-marquee { overflow-x: auto; }
   .breaking-marquee-track { animation: none; }
+}
+
+/* WordPress-style social embed card inside the admin Quill editor */
+.ql-editor .ql-social-embed {
+  margin: 1rem auto;
+  max-width: 560px;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+  padding: 0.85rem 1rem;
+  font-size: 0.875rem;
+  color: #334155;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.ql-editor .ql-social-embed::before {
+  content: "🔗 सोशल / वीडियो इंबेड (पब्लिश होने पर लाइव कार्ड दिखेगा)";
+  display: block;
+  margin-bottom: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #dc2626;
+}
+.ql-editor .ql-social-embed blockquote {
+  border-left: 3px solid #dc2626;
+  padding-left: 0.75rem;
+  margin: 0;
 }

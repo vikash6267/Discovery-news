@@ -12,6 +12,7 @@ import { buildSections, sectionKeyOf, imgOf, stockImg, stripHtml, fmtDate, byLat
 import { ogImageOf } from "@/lib/seo";
 import { cleanArticleHtml } from "@/lib/sanitize";
 import VideoEmbed from "@/components/VideoEmbed";
+import ArticleBody from "@/components/ArticleBody";
 import ArticleGallery from "@/components/ArticleGallery";
 import { ytId } from "@/lib/youtube";
 import { SITE_URL, SITE_NAME } from "@/lib/site";
@@ -173,19 +174,16 @@ export default async function ArticlePage({ params }) {
           <ShareBar url={url} title={news.title} />
         </div>
 
-        {news.youtubeurl ? (
-          <VideoEmbed url={news.youtubeurl} title={news.title} className="mt-5" />
-        ) : (
-          <figure className="mt-5" data-zoom>
-            <Img src={imgOf(news)} fallback={stockImg(news)} alt={lead?.alt || news.title} priority className="max-h-[520px] w-full cursor-zoom-in rounded-xl object-cover shadow-md" />
-            {lead?.caption && <figcaption className="story-caption">{lead.caption}</figcaption>}
-          </figure>
-        )}
+        <figure className="mt-5" data-zoom>
+          <Img src={imgOf(news)} fallback={stockImg(news)} alt={lead?.alt || news.title} priority className="max-h-[520px] w-full cursor-zoom-in rounded-xl object-cover shadow-md" />
+          {lead?.caption && <figcaption className="story-caption">{lead.caption}</figcaption>}
+        </figure>
 
-        <div className="article-body mt-6" dangerouslySetInnerHTML={{ __html: html }} />
+        <ArticleBody html={html} />
 
+        <ArticleGallery photos={photos} gridFrom={1} hide={bodyImages(html)} title={news.title} />
 
-        <ArticleGallery photos={photos} gridFrom={news.youtubeurl ? 0 : 1} hide={bodyImages(html)} title={news.title} />
+        {news.youtubeurl && <VideoEmbed url={news.youtubeurl} title={news.title} className="mt-6" />}
 
         <AdSlot ads={ads} type="article-add" className="mt-8" />
 

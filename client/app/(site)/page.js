@@ -7,7 +7,7 @@ import Sidebar from "@/components/Sidebar";
 import AdSlot from "@/components/AdSlot";
 import StoriesStrip from "@/components/StoriesStrip";
 import { getNewsList, getMenu, getAds, getPolls, getStories } from "@/lib/api";
-import { buildSections, sectionKeyOf, byLatest, imgOf, stockImg, fmtDate } from "@/lib/news";
+import { buildSections, sectionKeysOf, byLatest, imgOf, stockImg, fmtDate } from "@/lib/news";
 
 export const revalidate = 60;
 
@@ -20,8 +20,8 @@ export default async function Home() {
     return <p className="py-24 text-center text-lg text-gray-500">खबरें लोड हो रही हैं… कृपया कुछ देर बाद पुनः प्रयास करें।</p>;
   }
 
-  // 1) biggest stories first (lead = big-news, then top-news, then the newest) – shown as the large slider
-  const rank = (n) => (n.type === "big-news" ? 0 : n.type === "top-news" ? 1 : 2);
+  // 1) featured stories first (big-news & top-news sorted newest-first, then the rest) – shown as the large slider
+  const rank = (n) => (n.type === "big-news" || n.type === "top-news" ? 0 : 1);
   const ordered = [...news].sort((a, b) => rank(a) - rank(b) || byLatest(a, b));
   const heroNews = ordered.slice(0, 5);
   const slides = heroNews.map((n) => ({
@@ -40,7 +40,7 @@ export default async function Home() {
 
   // 3) everything else section by section (MP, politics, national incl. other states, world, ...)
   const blocks = sections
-    .map((s) => ({ ...s, items: news.filter((n) => sectionKeyOf(n) === s.key).slice(0, 5) }))
+    .map((s) => ({ ...s, items: news.filter((n) => sectionKeysOf(n).includes(s.key)).slice(0, 5) }))
     .filter((b) => b.items.length > 0);
 
   return (

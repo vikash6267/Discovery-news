@@ -6,11 +6,13 @@ const router = express.Router()
 
 const {
     imageUpload,
-    uploadImages
+    uploadImages,
+    videoUpload
 } = require("../controllers/imageCtrl")
 
 router.post("/upload", auth, requireRole(...ROLES.STAFF), imageUpload)
 router.post("/multi", auth, requireRole(...ROLES.STAFF), uploadImages)
+router.post("/video", auth, requireRole(...ROLES.STAFF), videoUpload)
 
 
 // export all router

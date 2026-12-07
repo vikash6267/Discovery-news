@@ -20,7 +20,9 @@ try {
 }
 
 const MAX_BYTES = 12 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
+const VIDEO_EXT = { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "video/x-m4v": "m4v" };
 
 let client = null;
 const env = {
@@ -103,6 +105,38 @@ exports.deleteImage = async (key) => {
   const { DeleteObjectCommand } = require("@aws-sdk/client-s3");
   await getClient().send(new DeleteObjectCommand({ Bucket: env.bucket(), Key: key }));
   return true;
+};
+
+/**
+ * Uploads one video file (MP4, WebM, MOV, M4V) to S3 so reporters can embed direct videos in stories.
+ */
+exports.uploadVideo = async (file, folder = "videos") => {
+  if (!env.bucket()) throw new Error("S3 is not configured (set AWS_S3_BUCKET in .env)");
+  const ext = file && file.mimetype && VIDEO_EXT[file.mimetype];
+  if (!ext) throw new Error("Only MP4, WEBM, MOV or M4V videos are allowed");
+  if (file.size > MAX_VIDEO_BYTES) throw new Error("Video is too large (max 100 MB)");
+
+  try {
+    const now = new Date();
+    const prefix = [env.base(), folder].filter(Boolean).join("/").replace(/\/+/g, "/").replace(/^\/|\/$/g, "");
+    const key = `${prefix}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}/${crypto.randomBytes(12).toString("hex")}.${ext}`;
+
+    await getClient().send(
+      new PutObjectCommand({
+        Bucket: env.bucket(),
+        Key: key,
+        Body: fs.createReadStream(file.tempFilePath),
+        ContentLength: file.size,
+        ContentType: file.mimetype,
+        CacheControl: "public, max-age=31536000, immutable",
+      })
+    );
+
+    const url = publicUrl(key);
+    return { secure_url: url, url, public_id: key, bytes: file.size, mime: file.mimetype };
+  } finally {
+    fs.promises.unlink(file.tempFilePath).catch(() => {});
+  }
 };
 
 exports.s3Configured = () => Boolean(env.bucket());

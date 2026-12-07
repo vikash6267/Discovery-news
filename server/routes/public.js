@@ -8,7 +8,7 @@ const { PUBLIC_NEWS } = require("../utills/newsFilter");
 const compliance = require("../controllers/compliance");
 const { spamGuard, limiter } = require("../utills/spamGuard");
 
-const CARD_FIELDS = "title subtitle slug type images category subcategory location createdAt publish view tag";
+const CARD_FIELDS = "title subtitle slug type images category extraCategories subcategory location createdAt publish view tag";
 
 // GET /public/menu -> categories with their sub-categories (names only)
 router.get("/menu", async (req, res) => {
@@ -31,7 +31,7 @@ router.get("/news", async (req, res) => {
   try {
     const { limit = 100, page = 1, category, subcategory, type, q } = req.query;
     const filter = { $and: [PUBLIC_NEWS] };
-    if (category) filter.$and.push({ category });
+    if (category) filter.$and.push({ $or: [{ category }, { extraCategories: category }] });
     if (subcategory) filter.$and.push({ subcategory });
     if (type) filter.$and.push({ type });
     if (q) {
@@ -43,6 +43,7 @@ router.get("/news", async (req, res) => {
       News.find(filter)
         .select(CARD_FIELDS)
         .populate("category", "name kind")
+        .populate("extraCategories", "name kind")
         .populate("subcategory", "name")
         .sort({ publish: -1, createdAt: -1 })
         .skip((Math.max(parseInt(page), 1) - 1) * lim)
@@ -65,6 +66,7 @@ router.get("/news/:slug", async (req, res) => {
       { new: true }
     )
       .populate("category", "name kind")
+      .populate("extraCategories", "name kind")
       .populate("subcategory", "name")
       .populate("author", "name")
       .lean();

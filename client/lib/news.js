@@ -36,18 +36,30 @@ export const stripHtml = (html = "") => html.replace(/<\/?[^>]+(>|$)/g, " ").rep
 export const MP = "मध्य प्रदेश";
 const STATE_CATEGORY = "राज्य";
 const NATIONAL = "देश";
+const isMPName = (name = "") => /^मध्य\s*प्रदेश$/.test(String(name).trim());
 
 const DIVISION_ORDER = ["भोपाल", "इंदौर", "जबलपुर", "ग्वालियर", "उज्जैन", "सागर", "रीवा", "शहडोल", "नर्मदापुरम", "चंबल"];
 export const isDivision = (c) => c?.kind === "division" || DIVISION_ORDER.includes(c?.name?.trim());
 const divOrder = (c) => (c.order ? c.order : DIVISION_ORDER.indexOf(c.name?.trim()) + 1);
 
-export function sectionKeyOf(n) {
-  const cat = n?.category?.name?.trim();
-  const sub = n?.subcategory?.name?.trim();
-  // every MP division/district story (and old "राज्य → मध्य प्रदेश" stories) belongs to the MP block
-  if (isDivision(n?.category) || sub === MP) return "mp";
+const catToSectionKey = (c, subName) => {
+  const cat = c?.name?.trim();
+  if (isDivision(c) || isMPName(cat) || isMPName(subName)) return "mp";
   if (cat === STATE_CATEGORY || cat === NATIONAL) return "national";
-  return n?.category?._id || "other";
+  return c?._id || "other";
+};
+
+export function sectionKeyOf(n) {
+  return catToSectionKey(n?.category, n?.subcategory?.name);
+}
+
+/** All section keys a story belongs to (primary category + any secondary extraCategories). */
+export function sectionKeysOf(n) {
+  const keys = [sectionKeyOf(n)];
+  for (const ec of n?.extraCategories || []) {
+    if (ec && typeof ec === "object") keys.push(catToSectionKey(ec));
+  }
+  return [...new Set(keys)];
 }
 
 /** The 10 MP divisions (संभाग) in menu order, each with its districts. */
@@ -56,7 +68,7 @@ export const divisionsOf = (menu = []) =>
 
 export function buildSections(menu = []) {
   const topics = menu
-    .filter((c) => !isDivision(c) && ![STATE_CATEGORY, NATIONAL].includes(c.name.trim()))
+    .filter((c) => !isDivision(c) && !isMPName(c.name) && ![STATE_CATEGORY, NATIONAL].includes(c.name.trim()))
     .map((c) => ({ key: c._id, label: c.name.trim(), href: `/category/${c._id}` }));
   const politics = topics.filter((s) => s.label === "राजनीति");
   const others = topics.filter((s) => s.label !== "राजनीति");

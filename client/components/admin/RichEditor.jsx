@@ -3,7 +3,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import dynamic from "next/dynamic";
 import toast from "react-hot-toast";
 import "react-quill/dist/quill.snow.css";
-import { uploadEach } from "@/lib/admin";
+import { uploadEach, uploadVideos } from "@/lib/admin";
 import { ytId } from "@/lib/youtube";
 import { Btn, inputCls } from "./ui";
 import MediaLibrary from "./MediaLibrary";
@@ -74,6 +74,43 @@ function registerFormats(Quill) {
   FigureBlot.blotName = "figure";
   FigureBlot.tagName = "FIGURE";
   Quill.register(FigureBlot, true);
+
+  // Direct uploaded video (<video controls playsinline preload="metadata" src="...">)
+  class NativeVideoBlot extends BlockEmbed {
+    static create(v) {
+      const node = super.create();
+      const src = typeof v === "string" ? v : v?.src || "";
+      node.setAttribute("src", src);
+      node.setAttribute("controls", "true");
+      node.setAttribute("playsinline", "true");
+      node.setAttribute("preload", "metadata");
+      node.setAttribute("style", "width:100%;max-height:520px;border-radius:12px;margin:12px 0;background:#000;");
+      return node;
+    }
+    static value(node) {
+      return node.getAttribute("src") || "";
+    }
+  }
+  NativeVideoBlot.blotName = "nativeVideo";
+  NativeVideoBlot.tagName = "VIDEO";
+  Quill.register(NativeVideoBlot, true);
+
+  // Social embeds (Twitter/X, Instagram, Facebook) preserved inside Quill without stripping classes/attributes
+  class SocialEmbedBlot extends BlockEmbed {
+    static create(html) {
+      const node = super.create();
+      node.setAttribute("contenteditable", "false");
+      node.innerHTML = typeof html === "string" ? html : "";
+      return node;
+    }
+    static value(node) {
+      return node.innerHTML;
+    }
+  }
+  SocialEmbedBlot.blotName = "socialEmbed";
+  SocialEmbedBlot.tagName = "DIV";
+  SocialEmbedBlot.className = "ql-social-embed";
+  Quill.register(SocialEmbedBlot, true);
 }
 
 const ReactQuill = dynamic(
@@ -259,17 +296,34 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
     },
   }));
 
-  // paste / drop photos straight into the text + click a photo to edit it
+  // paste / drop photos straight into the text + auto-embed pasted social/video links + click a photo to edit it
   useEffect(() => {
     let root = null;
     let tries = 0;
     const onPaste = (e) => {
       const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
-      if (!files.length) return;
-      e.preventDefault();
-      e.stopPropagation();
-      remember();
-      uploadAndInsert(files);
+      if (files.length) {
+        e.preventDefault();
+        e.stopPropagation();
+        remember();
+        uploadAndInsert(files);
+        return;
+      }
+      // WordPress-like auto-embed when pasting a YouTube / Twitter / Instagram / Facebook URL or embed code
+      const text = (e.clipboardData?.getData("text/plain") || "").trim();
+      const htmlClip = (e.clipboardData?.getData("text/html") || "").trim();
+      const candidate = (/<blockquote[\s>]|<iframe[\s>]/i.test(text) ? text : "") || (/twitter-tweet|instagram-media/i.test(htmlClip) ? htmlClip : "") || text;
+      const parsed = candidate && !/\n.*\n/.test(candidate) || /<blockquote|<iframe/i.test(candidate) ? parseSocialOrVideo(candidate) : null;
+      if (parsed) {
+        e.preventDefault();
+        e.stopPropagation();
+        remember();
+        const q = quill();
+        q?.insertEmbed(at.current, parsed.type, parsed.value, "user");
+        q?.setSelection(at.current + 1, 0, "silent");
+        at.current += 1;
+        toast.success("लिंक / इंबेड अपने आप जुड़ गया");
+      }
     };
     const onDrop = (e) => {
       const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/"));
@@ -384,14 +438,74 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
     setDlg(null);
   };
 
+  const parseSocialOrVideo = (raw = "") => {
+    const s = raw.trim();
+    if (!s) return null;
+    // 1. YouTube link
+    const yid = ytId(s);
+    if (yid) {
+      const vertical = /\/shorts\//i.test(s) ? "&vertical=1" : "";
+      return { type: "video", value: `https://www.youtube-nocookie.com/embed/${yid}?rel=0${vertical}` };
+    }
+    // 2. Direct MP4 / WebM / MOV link
+    if (/^https?:\/\/\S+\.(mp4|webm|mov|m4v)(\?\S*)?$/i.test(s)) {
+      return { type: "nativeVideo", value: s };
+    }
+    // 3. Twitter / X URL -> official twitter-tweet blockquote
+    const tw = s.match(/^https?:\/\/(?:www\.|mobile\.)?(?:twitter\.com|x\.com)\/([A-Za-z0-9_]+)\/status\/(\d+)/i);
+    if (tw) {
+      return { type: "socialEmbed", value: `<blockquote class="twitter-tweet"><a href="https://twitter.com/${tw[1]}/status/${tw[2]}">https://twitter.com/${tw[1]}/status/${tw[2]}</a></blockquote>` };
+    }
+    // 4. Instagram post / reel / tv URL -> official instagram-media blockquote
+    const ig = s.match(/^https?:\/\/(?:www\.)?instagram\.com\/(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/i);
+    if (ig) {
+      const kind = ig[1].toLowerCase() === "reels" ? "reel" : ig[1].toLowerCase();
+      const permalink = `https://www.instagram.com/${kind}/${ig[2]}/`;
+      return { type: "socialEmbed", value: `<blockquote class="instagram-media" data-instgrm-permalink="${permalink}" data-instgrm-version="14" style="margin:1rem auto;max-width:540px;width:100%"><a href="${permalink}">${permalink}</a></blockquote>` };
+    }
+    // 5. Facebook video / post URL -> Facebook plugin iframe
+    if (/^https?:\/\/(?:www\.|web\.|m\.|fb\.watch\/)?facebook\.com\//i.test(s) || /^https?:\/\/fb\.watch\//i.test(s)) {
+      const isVid = /\/videos\/|\/reel\/|fb\.watch|watch\//i.test(s);
+      const plugin = isVid ? "video.php" : "post.php";
+      const src = `https://www.facebook.com/plugins/${plugin}?href=${encodeURIComponent(s)}&show_text=true&width=500`;
+      return { type: "socialEmbed", value: `<iframe src="${src}" width="500" height="480" style="border:none;overflow:hidden;max-width:100%;margin:1rem auto;display:block" scrolling="no" frameborder="0" allowfullscreen="true"></iframe>` };
+    }
+    // 6. Pasted embed HTML (<blockquote ...> or <iframe ...>) — strip <script> tags, keep embed markup
+    if (/<blockquote[\s>]|<iframe[\s>]/i.test(s)) {
+      const cleaned = s.replace(/<script[\s\S]*?<\/script>/gi, "").trim();
+      if (cleaned) return { type: "socialEmbed", value: cleaned };
+    }
+    return null;
+  };
+
   const saveVideo = () => {
-    const id = ytId(video);
-    if (!id) return toast.error("YouTube का सही लिंक डालें (वीडियो या Shorts)");
-    const vertical = /\/shorts\//i.test(video) ? "&vertical=1" : "";
+    const parsed = parseSocialOrVideo(video || "");
+    if (!parsed) return toast.error("सही YouTube, Twitter/X, Instagram, Facebook लिंक या इंबेड कोड डालें");
     const q = quill();
-    q.insertEmbed(at.current, "video", `https://www.youtube-nocookie.com/embed/${id}?rel=0${vertical}`, "user");
+    q.insertEmbed(at.current, parsed.type, parsed.value, "user");
     q.setSelection(at.current + 1, 0, "silent");
+    at.current = at.current + 1;
     setVideo(null);
+    toast.success("वीडियो / सोशल पोस्ट खबर में जुड़ गया");
+  };
+
+  const uploadAndInsertVideos = async (files) => {
+    const list = [...files].filter((f) => f.type.startsWith("video/"));
+    if (!list.length) return toast.error("कृपया MP4, WebM या MOV वीडियो चुनें");
+    setBusy(`वीडियो अपलोड हो रहा है… 0/${list.length}`);
+    const { videos, failed } = await uploadVideos(list, (d, t) => setBusy(`वीडियो अपलोड हो रहा है… ${d}/${t}`));
+    setBusy("");
+    const q = quill();
+    videos.forEach((v) => {
+      q?.insertEmbed(at.current, "nativeVideo", v.url, "user");
+      q?.setSelection(at.current + 1, 0, "silent");
+      at.current += 1;
+    });
+    if (videos.length) {
+      setVideo(null);
+      toast.success(videos.length > 1 ? `${videos.length} वीडियो खबर में जुड़ गए` : "वीडियो खबर में जुड़ गया");
+    }
+    if (failed.length) toast.error(`अपलोड नहीं हुआ: ${failed[0]}`);
   };
 
   const n = words(value);
@@ -399,11 +513,16 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
 
   return (
     <div ref={wrap} className="admin-editor relative rounded-lg bg-white">
-      {/* like WordPress: [Add Media] on the left, Visual | Code tabs on the right */}
+      {/* like WordPress: [Add Media] + [Add Video/Social] on the left, Visual | Code tabs on the right */}
       <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
-        <button type="button" onClick={() => { if (!code) remember(); setMedia(true); }} className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-gray-50 px-3 py-1.5 text-sm font-semibold text-gray-800 hover:border-blue-600 hover:text-blue-700">
-          <span aria-hidden>📷</span> फोटो जोड़ें (Add Media)
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => { if (!code) remember(); setMedia(true); }} className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-gray-50 px-3 py-1.5 text-sm font-semibold text-gray-800 hover:border-blue-600 hover:text-blue-700">
+            <span aria-hidden>📷</span> फोटो जोड़ें (एक या कई)
+          </button>
+          <button type="button" onClick={() => { if (!code) remember(); setVideo(""); }} className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-gray-50 px-3 py-1.5 text-sm font-semibold text-gray-800 hover:border-red-600 hover:text-red-700">
+            <span aria-hidden>🎬</span> वीडियो / ट्वीट / इंस्टा डालें
+          </button>
+        </div>
         <div className="flex text-sm">
           {[[false, "Visual"], [true, "Code (HTML)"]].map(([c, l]) => (
             <button key={l} type="button" onClick={() => { setCode(c); select(null); }} className={`-mb-2 rounded-t-md border px-3 py-1.5 ${code === c ? "border-gray-300 border-b-white bg-white font-bold" : "border-transparent bg-gray-100 text-gray-600 hover:text-black"}`}>
@@ -603,16 +722,47 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
         </div>
       )}
 
-      {/* ---------- YouTube dialog ---------- */}
+      {/* ---------- Direct Video Upload + YouTube / Twitter / Instagram / Facebook embed dialog ---------- */}
       {video !== null && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" onClick={() => setVideo(null)}>
-          <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="mb-3 text-lg font-extrabold">खबर में YouTube वीडियो डालें</h3>
-            <input autoFocus value={video} onChange={(e) => setVideo(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), saveVideo())} className={inputCls} placeholder="https://youtu.be/…  या  youtube.com/shorts/…" />
-            <p className="mt-1 text-xs text-gray-500">वीडियो खबर के बीच में ही चलेगा। Shorts अपने आप खड़े (9:16) दिखेंगे।</p>
-            <div className="mt-4 flex gap-2">
-              <Btn type="button" onClick={saveVideo}>डालें</Btn>
-              <Btn type="button" color="gray" onClick={() => setVideo(null)}>रद्द करें</Btn>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" onClick={() => !busy && setVideo(null)}>
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-lg font-extrabold">खबर में वीडियो या सोशल पोस्ट डालें</h3>
+              <button type="button" disabled={!!busy} onClick={() => setVideo(null)} className="h-8 w-8 rounded-full bg-gray-100 font-bold">×</button>
+            </div>
+
+            <label className="mb-4 flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 p-5 text-center hover:border-red-500">
+              <span className="text-3xl">🎬</span>
+              <span className="font-bold text-gray-800">{busy || "सीधा वीडियो अपलोड करें (एक या कई वीडियो)"}</span>
+              <span className="text-xs text-gray-500">MP4, WebM, MOV (अधिकतम 100 MB) — वीडियो कर्सर की जगह खबर के बीच में जुड़ जाएगा</span>
+              <input
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime,video/x-m4v"
+                multiple
+                hidden
+                disabled={!!busy}
+                onChange={(e) => {
+                  const files = [...e.target.files];
+                  e.target.value = "";
+                  if (files.length) uploadAndInsertVideos(files);
+                }}
+              />
+            </label>
+
+            <div className="border-t pt-4">
+              <label className="mb-1 block text-sm font-bold text-gray-700">या YouTube / Twitter (X) / Instagram / Facebook का लिंक या Embed Code पेस्ट करें</label>
+              <textarea
+                rows={4}
+                value={video}
+                onChange={(e) => setVideo(e.target.value)}
+                className={inputCls}
+                placeholder={"लिंक: https://x.com/.../status/... या https://instagram.com/reel/... या https://youtu.be/...\nया पूरा <blockquote class=\"twitter-tweet\">...</blockquote> इंबेड कोड"}
+              />
+              <p className="mt-1 text-xs text-gray-500">ट्वीट या इंस्टाग्राम रील/पोस्ट का लिंक या इंबेड कोड डालने पर खबर में सीधा कार्ड और वीडियो दिखेगा।</p>
+              <div className="mt-4 flex gap-2">
+                <Btn type="button" disabled={!!busy} onClick={saveVideo}>खबर में डालें</Btn>
+                <Btn type="button" color="gray" disabled={!!busy} onClick={() => setVideo(null)}>रद्द करें</Btn>
+              </div>
             </div>
           </div>
         </div>
