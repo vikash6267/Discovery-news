@@ -44,16 +44,16 @@ export default function HeroCarousel({ slides }) {
 
         <div className="absolute inset-x-0 bottom-0 p-3 sm:p-7">
           <Link href={`/${s.slug}`}>
-            <h2 className="text-lg font-extrabold leading-snug text-white drop-shadow sm:text-4xl sm:leading-tight lg:text-5xl">
+            <h2 className="line-clamp-2 max-w-5xl text-base font-extrabold leading-tight text-white drop-shadow sm:text-2xl lg:text-3xl">
               {first} {second && <span className="text-yellow-400">{second}</span>}
             </h2>
           </Link>
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 sm:mt-3 sm:gap-3">
-            <p className="text-xs font-semibold text-white sm:text-base">
+            <p className="text-[11px] font-semibold text-white sm:text-sm">
               {s.location && <>{s.location} <span className="mx-1.5 text-white/60">|</span></>}
               {s.date}
             </p>
-            <Link href={`/${s.slug}`} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-extrabold text-white shadow hover:bg-red-700 sm:gap-2 sm:px-4 sm:py-2 sm:text-base">
+            <Link href={`/${s.slug}`} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-2.5 py-1 text-[11px] font-extrabold text-white shadow hover:bg-red-700 sm:gap-2 sm:px-3.5 sm:py-1.5 sm:text-sm">
               पढ़ें पूरी खबर <FaArrowRight />
             </Link>
           </div>

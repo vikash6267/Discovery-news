@@ -1,6 +1,6 @@
 import { POLICY_LINKS } from "./site";
 
-const IST_FMT = new Intl.DateTimeFormat("en-GB", {
+const newsDateFormatter = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
   day: "numeric",
   month: "short",
@@ -19,7 +19,9 @@ export const truncate = (text = "", words = 12) => {
 export const fmtDate = (d) => {
   const date = new Date(d);
   if (isNaN(date.getTime())) return "";
-  return IST_FMT.format(date).replace(/\b(am|pm)\b/i, (m) => m.toUpperCase());
+  const parts = newsDateFormatter.formatToParts(date);
+  const part = (type) => parts.find((item) => item.type === type)?.value || "";
+  return `${part("day")} ${part("month")} ${part("year")}, ${part("hour")}:${part("minute")} ${part("dayPeriod").toUpperCase()}`;
 };
 
 export const byLatest = (a, b) => new Date(b.publish || b.createdAt) - new Date(a.publish || a.createdAt);
