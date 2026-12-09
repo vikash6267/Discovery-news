@@ -61,7 +61,7 @@ export async function generateMetadata({ params }) {
     ...(m.noindex ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
       type: "article",
-      title: m.title,
+      title: news.title,
       description: m.description,
       url: `${SITE_URL}/${news.slug}`,
       siteName: SITE_NAME,
@@ -79,7 +79,7 @@ export async function generateMetadata({ params }) {
         ];
       })(),
     },
-    twitter: { card: "summary_large_image", title: m.title, description: m.description, images: [m.image] },
+    twitter: { card: "summary_large_image", title: news.title, description: m.description, images: [m.image] },
     other: { "article:published_time": String(news.publish || news.createdAt || ""), ...(news.category?.name ? { "article:section": news.category.name } : {}) },
   };
 }

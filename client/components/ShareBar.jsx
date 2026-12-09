@@ -8,13 +8,10 @@ const link = (k) => SOCIAL.find((x) => x.key === k)?.url || "";
 
 // WhatsApp / Telegram message: bold headline (*...*), the story link, then a lighter (italic, not bold) follow line + links.
 // (WhatsApp cannot change font size – bold for the headline and plain/italic for the rest is how it stays smaller.)
-export const shareMessage = (title, url) =>
-  `*${title}*
-${url}
-
-_हमारी खबरों की सबसे पहले अपडेट्स के लिए हमें फॉलो करें_
-
-` +
+export const shareMessage = (title, url, includeUrl = true) =>
+  `*${title}*` +
+  (includeUrl ? `\n${url}` : "") +
+  `\n\n_हमारी खबरों की सबसे पहले अपडेट्स के लिए हमें फॉलो करें_\n\n` +
   `*इंस्टाग्राम :* ${link("instagram")}
 *X लिंक:* ${link("x")}
 *Youtube :* ${link("youtube")}
@@ -32,6 +29,8 @@ export default function ShareBar({ url, title, className = "" }) {
   const btn = "grid h-9 w-9 place-items-center rounded-full text-white transition-transform hover:scale-110";
 
   const message = shareMessage(title || "", url);
+  // Telegram puts the `url` param at the top automatically, so omit duplicate `url` from `text`
+  const telegramText = shareMessage(title || "", url, false);
 
   const copy = async (msg = "लिंक कॉपी हो गया") => {
     try {
@@ -59,10 +58,10 @@ export default function ShareBar({ url, title, className = "" }) {
   return (
     <div className={`flex flex-wrap items-center gap-2 ${className}`}>
       <a aria-label="WhatsApp पर शेयर करें" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer" className={`${btn} bg-green-600`}><FaWhatsapp /></a>
-      <a aria-label="Facebook पर शेयर करें" href={`https://www.facebook.com/sharer/sharer.php?u=${u}`} target="_blank" rel="noopener noreferrer" className={`${btn} bg-blue-700`}><FaFacebookF /></a>
+      <a aria-label="Facebook पर शेयर करें" href={`https://www.facebook.com/sharer/sharer.php?u=${u}&quote=${t}`} target="_blank" rel="noopener noreferrer" className={`${btn} bg-blue-700`}><FaFacebookF /></a>
       <a aria-label="X पर शेयर करें" href={`https://x.com/intent/post?text=${t}&url=${u}`} target="_blank" rel="noopener noreferrer" className={`${btn} bg-black`}><FaXTwitter /></a>
       <button aria-label="Instagram पर शेयर करें" onClick={instagram} className={`${btn} bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600`}><FaInstagram /></button>
-      <a aria-label="Telegram पर शेयर करें" href={`https://t.me/share/url?url=${u}&text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer" className={`${btn} bg-sky-500`}><FaTelegramPlane /></a>
+      <a aria-label="Telegram पर शेयर करें" href={`https://t.me/share/url?url=${u}&text=${encodeURIComponent(telegramText)}`} target="_blank" rel="noopener noreferrer" className={`${btn} bg-sky-500`}><FaTelegramPlane /></a>
       <button aria-label="लिंक कॉपी करें" onClick={() => copy()} className={`${btn} bg-gray-600`}><FaLink /></button>
     </div>
   );

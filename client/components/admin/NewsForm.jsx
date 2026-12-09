@@ -57,9 +57,23 @@ export default function NewsForm({ id }) {
   const [loaded, setLoaded] = useState(!id);
   const [notify, setNotify] = useState(false);
   const [curStatus, setCurStatus] = useState(""); // status of the story being edited ("" = new)
+  const [autoSavedAt, setAutoSavedAt] = useState("");
+  const [recover, setRecover] = useState(null); // unsaved local backup found on load
+  const dirtyRef = useRef(false);
+  const draftKey = `mp_news_autosave_${id || "new"}`;
 
   useEffect(() => {
     api("/public/menu").then((d) => setMenu(d.categories || []));
+    const checkBackup = () => {
+      try {
+        const raw = localStorage.getItem(draftKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed?.f && (parsed.f.title?.trim() || (parsed.f.description && parsed.f.description !== "<p><br></p>"))) {
+          setRecover(parsed);
+        }
+      } catch {}
+    };
     if (id) {
       api(`/staff/news/${id}`)
         .then(({ news: n }) => {
@@ -75,10 +89,39 @@ export default function NewsForm({ id }) {
           setCurStatus(n.status || "");
           setF((st) => ({ ...st, publishAt: n.publish && new Date(n.publish) > new Date() ? toLocal(n.publish) : "" }));
           setLoaded(true);
+          checkBackup();
         })
         .catch((e) => toast.error(e.message));
+    } else {
+      checkBackup();
     }
-  }, [id]);
+  }, [id, draftKey]);
+
+  // Auto-save form to localStorage every 1.5s while editing so power loss / accidental back never loses work
+  useEffect(() => {
+    if (!loaded) return;
+    const hasContent = Boolean(f.title?.trim() || (f.description && f.description !== "<p><br></p>") || f.images?.length);
+    if (!hasContent) return;
+    dirtyRef.current = true;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({ savedAt: Date.now(), f }));
+        setAutoSavedAt(new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      } catch {}
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [f, loaded, draftKey]);
+
+  // Warn before accidentally closing/refreshing tab with unsaved changes
+  useEffect(() => {
+    const onUnload = (e) => {
+      if (!dirtyRef.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, []);
 
   const subs = useMemo(() => menu.find((c) => c._id === f.category)?.subCategories || [], [menu, f.category]);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
@@ -130,6 +173,9 @@ export default function NewsForm({ id }) {
         ...(editorial && f.publishAt ? { publishAt: new Date(f.publishAt).toISOString() } : {}),
       };
       await api(id ? "/news/update" : "/news/create", { method: id ? "PUT" : "POST", body });
+      dirtyRef.current = false;
+      try { localStorage.removeItem(draftKey); } catch {}
+      setRecover(null);
       if (asDraft) {
         toast.success("ड्राफ्ट सेव हो गया – बाद में ‘सभी खबरें → ड्राफ्ट’ से खोलकर पूरा करें");
         router.push("/admin/news?status=draft");
@@ -150,6 +196,7 @@ export default function NewsForm({ id }) {
     <form onSubmit={submit}>
       <PageTitle actions={
         <>
+          {autoSavedAt && <span className="self-center text-xs font-semibold text-green-700">✓ ऑटो-सेव ({autoSavedAt})</span>}
           {(!curStatus || curStatus === "draft") && <Btn type="button" color="gray" disabled={busy} onClick={() => save(true)}>ड्राफ्ट सेव करें</Btn>}
           <Btn disabled={busy}>
             {busy ? "सेव हो रहा है…" : !editorial ? "संपादक को भेजें" : f.publishAt && new Date(f.publishAt) > new Date() ? "शेड्यूल करें" : curStatus && curStatus !== "draft" ? "अपडेट करें" : "प्रकाशित करें"}
@@ -158,6 +205,17 @@ export default function NewsForm({ id }) {
       }>
         {id ? (curStatus === "draft" ? "ड्राफ्ट खबर" : "खबर संपादित करें") : "नई खबर"}
       </PageTitle>
+      {recover && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          <span>
+            <b>⚠️ अधूरी खबर का ऑटो-सेव मिला</b> ({new Date(recover.savedAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}) — {recover.f.title ? `“${recover.f.title.slice(0, 50)}”` : "बिना शीर्षक"}
+          </span>
+          <div className="flex gap-2">
+            <Btn type="button" onClick={() => { setF({ ...EMPTY, ...recover.f }); setRecover(null); toast.success("अधूरी खबर वापस लोड हो गई"); }}>वापस लोड करें</Btn>
+            <Btn type="button" color="gray" onClick={() => { try { localStorage.removeItem(draftKey); } catch {}; setRecover(null); }}>हटाएँ</Btn>
+          </div>
+        </div>
+      )}
       {curStatus === "draft" && <p className="mb-4 rounded-lg bg-gray-100 p-3 text-sm font-semibold text-gray-700">यह ड्राफ्ट है – अभी सिर्फ आपको दिख रहा है। तैयार होने पर नीचे वाले बटन से {editorial ? "प्रकाशित / शेड्यूल" : "संपादक को भेजें"}।</p>}
       {!editorial && (
         <p className="mb-4 rounded-lg bg-yellow-50 p-3 text-sm font-semibold text-yellow-800">आपकी खबर सीधे लाइव नहीं होगी — पहले संपादक जाँचेगा और अप्रूव करने के बाद ही प्रकाशित होगी।</p>
