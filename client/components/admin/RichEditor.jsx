@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import "react-quill/dist/quill.snow.css";
 import { uploadEach, uploadVideos } from "@/lib/admin";
 import { ytId } from "@/lib/youtube";
+import { FB_RATIOS, isFacebookUrl, extractFacebookHref, buildFacebookIframeHtml, normalizeFacebookIframeHtml } from "@/lib/facebook";
 import { Btn, inputCls } from "./ui";
 import MediaLibrary from "./MediaLibrary";
 
@@ -22,9 +23,11 @@ const sizeFor = (layout, size) => (layout && (!size || size >= 100) ? (layout ==
 
 /* ---------- Quill: a photo with caption = <figure class><img alt><figcaption></figure> ---------- */
 let registered = false;
+let QuillDelta = null;
 function registerFormats(Quill) {
   if (registered) return;
   registered = true;
+  QuillDelta = Quill.import("delta");
   // align / colours as inline styles (not ql-* classes) so they survive on the website
   Quill.register(Quill.import("attributors/style/align"), true);
   Quill.register(Quill.import("attributors/style/color"), true);
@@ -100,7 +103,11 @@ function registerFormats(Quill) {
     static create(html) {
       const node = super.create();
       node.setAttribute("contenteditable", "false");
-      node.innerHTML = typeof html === "string" ? html : "";
+      let content = typeof html === "string" ? html : "";
+      if (/facebook\.com\/plugins\//i.test(content) && !/aspect-ratio:/i.test(content)) {
+        content = normalizeFacebookIframeHtml(content);
+      }
+      node.innerHTML = content;
       return node;
     }
     static value(node) {
@@ -143,8 +150,9 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
   const [code, setCode] = useState(false); // Visual / Code (HTML) tab
   const [busy, setBusy] = useState("");
   const wrap = useRef(null);
-  const selNode = useRef(null); // the <figure> that is selected in the editor
-  const [box, setBox] = useState(null); // its position: { top, left, width, height, v }
+  const selNode = useRef(null); // the <figure> or video/social embed currently selected
+  const [box, setBox] = useState(null); // { kind: "figure"|"embed", top, left, width, height, ... }
+  const [embedBtns, setEmbedBtns] = useState([]); // quick delete buttons for every video/social embed in the editor
   const [dragPct, setDragPct] = useState(null);
 
   const quill = () => rq.current?.getEditor?.();
@@ -176,7 +184,7 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
     [insertFigure]
   );
 
-  // ---------- selected photo (WordPress style: click = select, handles = resize, toolbar = size / align / edit) ----------
+  // ---------- selected photo or embed (click = select, handles = resize photo, toolbar = ratio / play / delete) ----------
   const measure = useCallback(() => {
     const node = selNode.current;
     if (!node || !node.isConnected || !wrap.current) {
@@ -184,13 +192,51 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
       return setBox(null);
     }
     const w = wrap.current.getBoundingClientRect();
-    const r = (node.querySelector("img") || node).getBoundingClientRect();
+    const isFig = node.tagName === "FIGURE";
+    const r = (isFig ? node.querySelector("img") || node : node).getBoundingClientRect();
     const Q = quill()?.constructor;
     const blot = Q?.find(node);
-    setBox({ top: r.top - w.top, left: r.left - w.left, width: r.width, height: r.height, v: blot ? blot.constructor.value(node) : null });
+    if (isFig) {
+      setBox({ kind: "figure", top: r.top - w.top, left: r.left - w.left, width: r.width, height: r.height, v: blot ? blot.constructor.value(node) : null });
+      return;
+    }
+    const html = node.tagName === "IFRAME" ? node.outerHTML : node.innerHTML || "";
+    const fbHref = /facebook\.com\/plugins\//i.test(html) ? extractFacebookHref(html) : "";
+    const hasIframe = node.tagName === "IFRAME" || Boolean(node.querySelector("iframe"));
+    setBox({
+      kind: "embed",
+      top: r.top - w.top,
+      left: r.left - w.left,
+      width: r.width,
+      height: r.height,
+      fbHref,
+      hasIframe,
+      playing: node.classList.contains("is-playing"),
+    });
   }, []);
 
+  const measureEmbeds = useCallback(() => {
+    const root = quill()?.root;
+    if (!root || !wrap.current || code) {
+      setEmbedBtns((prev) => (prev.length ? [] : prev));
+      return;
+    }
+    const w = wrap.current.getBoundingClientRect();
+    const nodes = [...root.querySelectorAll(".ql-social-embed, iframe.ql-video, video")];
+    const next = nodes.map((node) => {
+      const r = node.getBoundingClientRect();
+      return { node, top: r.top - w.top, left: r.left - w.left, width: r.width };
+    });
+    setEmbedBtns((prev) =>
+      prev.length === next.length &&
+      prev.every((p, i) => p.node === next[i].node && Math.abs(p.top - next[i].top) < 1 && Math.abs(p.left - next[i].left) < 1 && Math.abs(p.width - next[i].width) < 1)
+        ? prev
+        : next
+    );
+  }, [code]);
+
   const select = useCallback((node) => {
+    if (selNode.current && selNode.current !== node) selNode.current.classList.remove("is-playing");
     selNode.current = node;
     measure();
   }, [measure]);
@@ -209,12 +255,41 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
     select(line?.domNode?.tagName === "FIGURE" ? line.domNode : null);
   }, [select]);
 
-  const deleteFig = useCallback(() => {
+  const updateFbRatio = useCallback((ratio) => {
     const q = quill();
-    const blot = selNode.current && q?.constructor.find(selNode.current);
-    if (blot) q.deleteText(q.getIndex(blot), 1, "user");
-    select(null);
+    const node = selNode.current;
+    const blot = node && q?.constructor.find(node);
+    if (!blot) return;
+    const raw = node.tagName === "IFRAME" ? node.outerHTML : node.innerHTML || "";
+    const href = extractFacebookHref(raw);
+    if (!href) return;
+    const isPost = /plugins\/post\.php/i.test(raw);
+    const index = q.getIndex(blot);
+    const html = buildFacebookIframeHtml(href, { ratio, isVideo: !isPost });
+    q.deleteText(index, 1, "user");
+    q.insertEmbed(index, "socialEmbed", html, "user");
+    const [line] = q.getLine(index);
+    select(line?.domNode?.classList?.contains("ql-social-embed") ? line.domNode : null);
   }, [select]);
+
+  const toggleEmbedPlay = useCallback(() => {
+    const node = selNode.current;
+    if (!node) return;
+    node.classList.toggle("is-playing");
+    measure();
+  }, [measure]);
+
+  const deleteNode = useCallback((node) => {
+    const q = quill();
+    const blot = node && q?.constructor.find(node);
+    if (blot) q.deleteText(q.getIndex(blot), 1, "user");
+    if (selNode.current === node) select(null);
+    requestAnimationFrame(measureEmbeds);
+  }, [select, measureEmbeds]);
+
+  const deleteSelected = useCallback(() => {
+    deleteNode(selNode.current);
+  }, [deleteNode]);
 
   const openFigDialog = useCallback(() => {
     const q = quill();
@@ -257,7 +332,7 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
     window.addEventListener("pointerup", up);
   };
 
-  // keep the frame on the photo while the text changes / the window resizes; Delete removes, Esc deselects
+  // keep the frame on the selected photo/embed while the text changes / the window resizes; Delete removes, Esc deselects
   useEffect(() => {
     if (!box) return;
     const q = quill();
@@ -267,7 +342,7 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
       if (e.key === "Escape") select(null);
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
-        deleteFig();
+        deleteSelected();
       }
     };
     const onDown = (e) => {
@@ -283,7 +358,7 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onDown);
     };
-  }, [box, measure, select, deleteFig]);
+  }, [box, measure, select, deleteSelected]);
 
   // parent (photo manager) can drop a story photo into the text
   useImperativeHandle(ref, () => ({
@@ -296,9 +371,16 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
     },
   }));
 
-  // paste / drop photos straight into the text + auto-embed pasted social/video links + click a photo to edit it
+  // keep quick delete buttons aligned with all videos / social embeds inside the editor
+  useEffect(() => {
+    const id = requestAnimationFrame(measureEmbeds);
+    return () => cancelAnimationFrame(id);
+  }, [value, code, measureEmbeds]);
+
+  // paste / drop photos straight into the text + auto-embed pasted social/video links + click photo/video to select/delete
   useEffect(() => {
     let root = null;
+    let qInst = null;
     let tries = 0;
     const onPaste = (e) => {
       const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
@@ -312,8 +394,8 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
       // WordPress-like auto-embed when pasting a YouTube / Twitter / Instagram / Facebook URL or embed code
       const text = (e.clipboardData?.getData("text/plain") || "").trim();
       const htmlClip = (e.clipboardData?.getData("text/html") || "").trim();
-      const candidate = (/<blockquote[\s>]|<iframe[\s>]/i.test(text) ? text : "") || (/twitter-tweet|instagram-media/i.test(htmlClip) ? htmlClip : "") || text;
-      const parsed = candidate && !/\n.*\n/.test(candidate) || /<blockquote|<iframe/i.test(candidate) ? parseSocialOrVideo(candidate) : null;
+      const candidate = (/<blockquote[\s>]|<iframe[\s>]|fb-video|fb-post/i.test(text) ? text : "") || (/twitter-tweet|instagram-media|fb-video|fb-post/i.test(htmlClip) ? htmlClip : "") || text;
+      const parsed = (candidate && !/\n.*\n/.test(candidate)) || /<blockquote|<iframe|fb-video|fb-post/i.test(candidate) ? parseSocialOrVideo(candidate) : null;
       if (parsed) {
         e.preventDefault();
         e.stopPropagation();
@@ -336,22 +418,25 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
       at.current = blot && q ? q.getIndex(blot) + (pos.startOffset || 0) : q?.getLength() || 0;
       uploadAndInsert(files);
     };
-    // click a photo = select it (frame, handles, toolbar); double-click = caption / alt dialog
+    // click a photo or video/social embed = select it (frame + toolbar + delete); double-click photo = caption / alt dialog
     const onClick = (e) => {
-      const fig = e.target.closest?.("figure");
-      select(fig || null);
-      if (fig) {
-        const img = fig.querySelector("img");
+      const target = e.target.closest?.("figure, .ql-social-embed, iframe.ql-video, video");
+      select(target || null);
+      if (target?.tagName === "FIGURE") {
+        const img = target.querySelector("img");
         if (img && !img.complete) img.addEventListener("load", measure, { once: true });
       }
     };
     const onDbl = (e) => {
-      if (!e.target.closest?.("figure")) return;
-      select(e.target.closest("figure"));
+      const fig = e.target.closest?.("figure");
+      if (!fig) return;
+      select(fig);
       openFigDialog();
     };
+    const onEditorChange = () => requestAnimationFrame(measureEmbeds);
     const attach = () => {
-      root = quill()?.root;
+      qInst = quill();
+      root = qInst?.root;
       if (!root) {
         if (tries++ < 50) timer = setTimeout(attach, 100);
         return;
@@ -360,6 +445,9 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
       root.addEventListener("drop", onDrop, true);
       root.addEventListener("click", onClick);
       root.addEventListener("dblclick", onDbl);
+      qInst.on("editor-change", onEditorChange);
+      window.addEventListener("resize", onEditorChange);
+      onEditorChange();
     };
     let timer = setTimeout(attach, 0);
     return () => {
@@ -370,8 +458,10 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
         root.removeEventListener("click", onClick);
         root.removeEventListener("dblclick", onDbl);
       }
+      qInst?.off("editor-change", onEditorChange);
+      window.removeEventListener("resize", onEditorChange);
     };
-  }, [uploadAndInsert, select, measure, openFigDialog]);
+  }, [uploadAndInsert, select, measure, measureEmbeds, openFigDialog]);
 
   const modules = useMemo(
     () => ({
@@ -396,7 +486,23 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
           },
         },
       },
-      clipboard: { matchVisual: false },
+      clipboard: {
+        matchVisual: false,
+        matchers: [
+          [
+            "IFRAME",
+            (node, delta) => {
+              const src = node.getAttribute("src") || "";
+              if (!QuillDelta) return delta;
+              if (/facebook\.com\/plugins\/|instagram\.com\//i.test(src)) {
+                const html = /facebook\.com\/plugins\//i.test(src) ? normalizeFacebookIframeHtml(node.outerHTML) : node.outerHTML;
+                return new QuillDelta().insert({ socialEmbed: html });
+              }
+              return delta;
+            },
+          ],
+        ],
+      },
       history: { delay: 800, maxStack: 200, userOnly: true },
     }),
     []
@@ -463,17 +569,24 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
       const permalink = `https://www.instagram.com/${kind}/${ig[2]}/`;
       return { type: "socialEmbed", value: `<blockquote class="instagram-media" data-instgrm-permalink="${permalink}" data-instgrm-version="14" style="margin:1rem auto;max-width:540px;width:100%"><a href="${permalink}">${permalink}</a></blockquote>` };
     }
-    // 5. Facebook video / post URL -> Facebook plugin iframe
-    if (/^https?:\/\/(?:www\.|web\.|m\.|fb\.watch\/)?facebook\.com\//i.test(s) || /^https?:\/\/fb\.watch\//i.test(s)) {
-      const isVid = /\/videos\/|\/reel\/|fb\.watch|watch\//i.test(s);
-      const plugin = isVid ? "video.php" : "post.php";
-      const src = `https://www.facebook.com/plugins/${plugin}?href=${encodeURIComponent(s)}&show_text=true&width=500`;
-      return { type: "socialEmbed", value: `<iframe src="${src}" width="500" height="480" style="border:none;overflow:hidden;max-width:100%;margin:1rem auto;display:block" scrolling="no" frameborder="0" allowfullscreen="true"></iframe>` };
+    // 5. Facebook video / reel / post URL -> Facebook plugin iframe (aspect-ratio preserved)
+    if (isFacebookUrl(s)) {
+      return { type: "socialEmbed", value: buildFacebookIframeHtml(s) };
     }
-    // 6. Pasted embed HTML (<blockquote ...> or <iframe ...>) — strip <script> tags, keep embed markup
+    // 6. Facebook XFBML embed code (<div class="fb-video" data-href="...">)
+    if (/fb-video|fb-post/i.test(s)) {
+      const fbHref = extractFacebookHref(s);
+      if (fbHref) {
+        return { type: "socialEmbed", value: buildFacebookIframeHtml(fbHref, { isVideo: /fb-video/i.test(s) }) };
+      }
+    }
+    // 7. Pasted embed HTML (<blockquote ...> or <iframe ...>) — strip <script> tags, keep embed markup
     if (/<blockquote[\s>]|<iframe[\s>]/i.test(s)) {
       const cleaned = s.replace(/<script[\s\S]*?<\/script>/gi, "").trim();
-      if (cleaned) return { type: "socialEmbed", value: cleaned };
+      if (cleaned) {
+        const value = /facebook\.com\/plugins\//i.test(cleaned) ? normalizeFacebookIframeHtml(cleaned) : cleaned;
+        return { type: "socialEmbed", value };
+      }
     }
     return null;
   };
@@ -546,11 +659,26 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
         <MediaLibrary modal modes={["insert", "gallery", "featured"]} mode="insert" title={title} onClose={() => setMedia(false)} onDone={mediaDone} />
       )}
 
-      {/* ---------- selected photo: frame + resize handles + toolbar ---------- */}
+      {/* ---------- always-accessible quick delete button on every video / social embed ---------- */}
+      {embedBtns.map((em, i) => (
+        <button
+          key={i}
+          type="button"
+          onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+          onClick={(e) => { e.stopPropagation(); deleteNode(em.node); }}
+          title="वीडियो / इंबेड हटाएँ"
+          style={{ top: em.top + 8, left: Math.max(4, em.left + em.width - 78) }}
+          className="absolute z-10 rounded-md border border-red-200 bg-white/95 px-2 py-1 text-xs font-bold text-red-700 shadow hover:bg-red-600 hover:text-white"
+        >
+          🗑️ हटाएँ
+        </button>
+      ))}
+
+      {/* ---------- selected photo or embed: frame + resize handles (photo) + toolbar ---------- */}
       {box && (
         <>
           <div className="pointer-events-none absolute z-10 rounded-md ring-2 ring-blue-600" style={{ top: box.top, left: box.left, width: box.width, height: box.height }}>
-            {["l", "r"].map((side) => (
+            {box.kind === "figure" && ["l", "r"].map((side) => (
               <span
                 key={side}
                 onPointerDown={startResize(side)}
@@ -558,7 +686,7 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
                 className={`pointer-events-auto absolute top-1/2 h-10 w-3 -translate-y-1/2 cursor-ew-resize touch-none rounded-full border-2 border-white bg-blue-600 shadow ${side === "l" ? "-left-1.5" : "-right-1.5"}`}
               />
             ))}
-            {["tl", "tr", "bl", "br"].map((c) => (
+            {box.kind === "figure" && ["tl", "tr", "bl", "br"].map((c) => (
               <span
                 key={c}
                 onPointerDown={startResize(c.endsWith("l") ? "l" : "r")}
@@ -567,7 +695,7 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
             ))}
             {dragPct !== null && <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded bg-black/75 px-2 py-1 text-sm font-bold text-white">{dragPct}%</span>}
           </div>
-          {box.v && dragPct === null && (
+          {box.kind === "figure" && box.v && dragPct === null && (
             <div
               className="absolute z-20 flex max-w-[calc(100%-8px)] flex-wrap items-center gap-0.5 rounded-lg border border-gray-300 bg-white p-1 text-xs shadow-lg"
               style={{
@@ -590,13 +718,37 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
               ))}
               <span className="mx-1 h-5 w-px bg-gray-300" />
               <button type="button" onClick={openFigDialog} className="h-7 rounded px-2 font-bold hover:bg-gray-100" title="कैप्शन, Alt text">✏️ कैप्शन</button>
-              <button type="button" onClick={deleteFig} className="h-7 rounded px-2 hover:bg-red-50" title="फोटो हटाएँ">🗑️</button>
+              <button type="button" onClick={deleteSelected} className="h-7 rounded px-2 hover:bg-red-50" title="फोटो हटाएँ">🗑️</button>
+            </div>
+          )}
+          {box.kind === "embed" && (
+            <div
+              className="absolute z-20 flex max-w-[calc(100%-8px)] flex-wrap items-center gap-1 rounded-lg border border-gray-300 bg-white p-1 text-xs shadow-lg"
+              style={{
+                ...(box.top > 130 ? { top: box.top - 8, transform: "translateY(-100%)" } : { top: box.top + box.height + 8 }),
+                left: Math.max(Math.min(box.left, (wrap.current?.clientWidth || 600) - 360), 4),
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              {box.fbHref && Object.entries(FB_RATIOS).map(([key, cfg]) => (
+                <button key={key} type="button" onClick={() => updateFbRatio(key)} className="h-7 rounded px-2 font-semibold hover:bg-blue-50 hover:text-blue-700" title={`वीडियो आकार: ${cfg.label}`}>
+                  {cfg.label}
+                </button>
+              ))}
+              {box.hasIframe && (
+                <button type="button" onClick={toggleEmbedPlay} className={`h-7 rounded px-2 font-semibold ${box.playing ? "bg-blue-600 text-white" : "hover:bg-gray-100"}`} title="एडिटर में वीडियो चलाएँ या लॉक करें">
+                  {box.playing ? "🔒 लॉक करें" : "▶ चलाकर देखें"}
+                </button>
+              )}
+              <button type="button" onClick={deleteSelected} className="h-7 rounded bg-red-50 px-2 font-bold text-red-700 hover:bg-red-600 hover:text-white" title="वीडियो / इंबेड हटाएँ">
+                🗑️ हटाएँ
+              </button>
             </div>
           )}
         </>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-x border-b border-gray-300 bg-gray-50 px-3 py-1.5 text-xs text-gray-600">
-        <span>{busy ? <b className="text-red-700">{busy}</b> : "फोटो पर क्लिक: किनारे खींचकर छोटी / बड़ी करें • डबल-क्लिक: कैप्शन / Alt"}</span>
+        <span>{busy ? <b className="text-red-700">{busy}</b> : "फोटो या वीडियो पर क्लिक: बदलें / हटाएँ • फोटो के किनारे खींचकर छोटी-बड़ी करें"}</span>
         <span>
           {n} शब्द • पढ़ने में ~{Math.max(1, Math.round(n / 200))} मिनट {n > 0 && n < 150 && <b className="text-amber-700">• Google के लिए 300+ शब्द बेहतर</b>}
         </span>
@@ -756,9 +908,9 @@ const RichEditor = forwardRef(function RichEditor({ value, onChange, storyPhotos
                 value={video}
                 onChange={(e) => setVideo(e.target.value)}
                 className={inputCls}
-                placeholder={"लिंक: https://x.com/.../status/... या https://instagram.com/reel/... या https://youtu.be/...\nया पूरा <blockquote class=\"twitter-tweet\">...</blockquote> इंबेड कोड"}
+                placeholder={"लिंक: https://facebook.com/... या https://instagram.com/reel/... या https://x.com/.../status/... या https://youtu.be/...\nया पूरा Embed Code (<iframe> / <blockquote>)"}
               />
-              <p className="mt-1 text-xs text-gray-500">ट्वीट या इंस्टाग्राम रील/पोस्ट का लिंक या इंबेड कोड डालने पर खबर में सीधा कार्ड और वीडियो दिखेगा।</p>
+              <p className="mt-1 text-xs text-gray-500">Facebook वीडियो/रील, ट्वीट या इंस्टाग्राम रील/पोस्ट का लिंक या इंबेड कोड डालने पर खबर में सीधा वीडियो और कार्ड दिखेगा।</p>
               <div className="mt-4 flex gap-2">
                 <Btn type="button" disabled={!!busy} onClick={saveVideo}>खबर में डालें</Btn>
                 <Btn type="button" color="gray" disabled={!!busy} onClick={() => setVideo(null)}>रद्द करें</Btn>

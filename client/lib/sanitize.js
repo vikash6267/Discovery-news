@@ -1,6 +1,7 @@
 import sanitizeHtml from "sanitize-html";
 import { isDeadImg } from "./news";
 import { ytId } from "./youtube";
+import { isFacebookUrl, isFacebookVideoUrl, extractFacebookHref, buildFacebookXfbmlHtml } from "./facebook";
 
 // Article HTML is written by reporters/writers in the admin editor, so it is always cleaned
 // before it reaches readers (no scripts, no inline event handlers, safe video & social embeds).
@@ -17,20 +18,20 @@ export function cleanArticleHtml(html = "") {
       video: ["src", "controls", "playsinline", "preload", "poster", "width", "height"],
       source: ["src", "type"],
       figure: ["class"],
-      div: ["class"],
-      blockquote: ["class", "data-instgrm-permalink", "data-instgrm-version", "data-instgrm-captioned", "data-lang", "data-theme"],
+      div: ["class", "data-href", "data-width", "data-show-text", "data-allowfullscreen", "data-lazy"],
+      blockquote: ["class", "cite", "data-instgrm-permalink", "data-instgrm-version", "data-instgrm-captioned", "data-lang", "data-theme"],
       "*": ["style"],
     },
     allowedClasses: {
       figure: ["img-center", "img-left", "img-right"],
-      div: ["ql-social-embed"],
-      blockquote: ["twitter-tweet", "twitter-video", "instagram-media"],
+      div: ["ql-social-embed", "mp-fb-embed", "mp-fb-reel", "fb-video", "fb-post"],
+      blockquote: ["twitter-tweet", "twitter-video", "instagram-media", "fb-xfbml-parse-ignore"],
     },
     allowedStyles: {
       figure: { "--w": [/^\d{1,3}%$/] }, // photo width chosen in the editor
       video: { width: [/^\d+(%|px)$/], "max-height": [/^\d+px$/], "border-radius": [/^\d+px$/], margin: [/.*/], background: [/.*/] },
       blockquote: { margin: [/.*/], "max-width": [/.*/], width: [/.*/] },
-      iframe: { border: [/.*/], overflow: [/.*/], "max-width": [/.*/], margin: [/.*/], display: [/.*/], width: [/.*/], height: [/.*/] },
+      iframe: { border: [/.*/], overflow: [/.*/], "max-width": [/.*/], margin: [/.*/], display: [/.*/], width: [/.*/], height: [/.*/], "aspect-ratio": [/^\d+\s*\/\s*\d+$/, /^auto$/] },
       "*": {
         "text-align": [/^(left|right|center|justify)$/],
         color: [/^#[0-9a-f]{3,6}$/i, /^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i],
@@ -45,6 +46,7 @@ export function cleanArticleHtml(html = "") {
       "platform.twitter.com",
       "www.facebook.com",
       "web.facebook.com",
+      "m.facebook.com",
     ],
     transformTags: {
       a: (tag, attribs) => ({ tagName: "a", attribs: { ...attribs, target: "_blank", rel: "noopener noreferrer" } }),
@@ -61,9 +63,16 @@ const player = (id, short) => {
   return `<div style="${box};width:100%;border-radius:.75rem;overflow:hidden;background:#000"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0" title="वीडियो" loading="lazy" allowfullscreen style="width:100%;height:100%;border:0;margin:0;aspect-ratio:auto" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share"></iframe></div>`;
 };
 
-// Standalone paragraphs containing a YouTube, Twitter/X, Instagram or Facebook URL become embedded players/cards.
+// Standalone paragraphs and legacy Facebook plugin iframes become responsive embedded players/cards.
 function embedSocialAndVideo(html) {
   html = html.replace(/<iframe[^>]*src="https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})([^"]*)"[^>]*><\/iframe>/gi, (m, id, rest) => player(id, /vertical=1/.test(rest)));
+
+  // Upgrade Facebook plugin iframes (including legacy height=480 ones) to auto-sizing XFBML embeds so videos never crop.
+  html = html.replace(/<iframe[^>]*src="(https:\/\/(?:www|web|m)\.facebook\.com\/plugins\/(video|post)\.php\?[^"]+)"[^>]*>(?:\s*<\/iframe>)?/gi, (m, src, plugin) => {
+    const href = extractFacebookHref(src);
+    if (!href) return m;
+    return buildFacebookXfbmlHtml(href, { isVideo: plugin.toLowerCase() === "video" || isFacebookVideoUrl(href) });
+  });
 
   // Quill splits a pasted tweet embed into two adjacent <blockquote>s (body + author/date link): merge them into one twitter-tweet.
   html = html.replace(
@@ -94,11 +103,8 @@ function embedSocialAndVideo(html) {
       return `<blockquote class="instagram-media" data-instgrm-permalink="${permalink}" data-instgrm-version="14" style="margin:1rem auto;max-width:540px;width:100%"><a href="${permalink}">${permalink}</a></blockquote>`;
     }
 
-    if (/^https?:\/\/(?:www\.|web\.|m\.)?facebook\.com\/.+/i.test(url) || /^https?:\/\/fb\.watch\/.+/i.test(url)) {
-      const isVid = /\/videos\/|\/reel\/|fb\.watch|watch\//i.test(url);
-      const plugin = isVid ? "video.php" : "post.php";
-      const src = `https://www.facebook.com/plugins/${plugin}?href=${encodeURIComponent(url)}&show_text=true&width=500`;
-      return `<iframe src="${src}" width="500" height="480" style="border:none;overflow:hidden;max-width:100%;margin:1rem auto;display:block" scrolling="no" frameborder="0" allowfullscreen="true"></iframe>`;
+    if (isFacebookUrl(url)) {
+      return buildFacebookXfbmlHtml(url, { isVideo: isFacebookVideoUrl(url) });
     }
 
     return m;
