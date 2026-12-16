@@ -24,6 +24,15 @@ export const SOCIAL = [
 // WhatsApp number for "send us a story" (digits with country code, e.g. 919876543210). Set in .env.local.
 export const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "").replace(/\D/g, "");
 
+// Official editorial contact details shown on /contact-us (and merged with verified compliance settings)
+export const OFFICIAL_CONTACT = {
+  name: "Brijesh Jain",
+  designation: "Chief Editor",
+  organization: "MP Update Group",
+  phone: "9300114006",
+  email: "brijesh.jain@mpupdate.com",
+};
+
 // "About & Policies" – shown in the footer and in the mobile / ⋮ menu
 export const POLICY_LINKS = [
   { label: "About Us", href: "/about-us" },

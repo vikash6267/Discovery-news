@@ -221,7 +221,7 @@ exports.saveSettings = async (req, res) => {
   const blocks = {
     grievanceOfficer: ["name", "designation", "email", "phone", "address"],
     srb: ["name", "contact", "website", "appealDetails", "membershipRef"],
-    contactInfo: ["email", "phone", "address"],
+    contactInfo: ["name", "designation", "organization", "email", "phone", "address"],
   };
   for (const [block, fields] of Object.entries(blocks)) {
     if (!b[block]) continue;

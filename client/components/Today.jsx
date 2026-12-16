@@ -15,10 +15,10 @@ export default function Today() {
   const time = now ? now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
 
   return (
-    <div className="flex items-center gap-3 text-xs font-semibold text-white sm:text-base" suppressHydrationWarning>
-      <span className="flex items-center gap-2"><FaRegCalendarAlt />{date}</span>
-      <span className="h-4 w-px bg-white/60" />
-      <span className="flex items-center gap-2"><FaRegClock />{time}</span>
+    <div className="flex min-w-0 items-center gap-2 text-[11px] font-semibold text-white sm:gap-3 sm:text-base" suppressHydrationWarning>
+      <span className="flex items-center gap-1 truncate sm:gap-2"><FaRegCalendarAlt className="shrink-0" />{date}</span>
+      <span className="h-3.5 w-px shrink-0 bg-white/60 sm:h-4" />
+      <span className="flex shrink-0 items-center gap-1 sm:gap-2"><FaRegClock className="shrink-0" />{time}</span>
     </div>
   );
 }

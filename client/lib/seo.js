@@ -1,4 +1,4 @@
-import { SITE_NAME, SITE_URL, SITE_TAGLINE, SITE_DESCRIPTION } from "./site";
+import { SITE_NAME, SITE_URL, SITE_TAGLINE, SITE_DESCRIPTION, OFFICIAL_CONTACT } from "./site";
 import { imgOf, isDeadImg } from "./news";
 
 export const absUrl = (path = "/") => (/^https?:\/\//.test(path) ? path : `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`);
@@ -44,6 +44,14 @@ export const orgJsonLd = () => ({
   slogan: SITE_TAGLINE,
   url: SITE_URL,
   logo: { "@type": "ImageObject", url: `${SITE_URL}/logo.png`, width: 700, height: 448 },
+  contactPoint: {
+    "@type": "ContactPoint",
+    contactType: "editorial",
+    telephone: `+91-${OFFICIAL_CONTACT.phone}`,
+    email: OFFICIAL_CONTACT.email,
+    areaServed: "IN",
+    availableLanguage: ["hi", "en"],
+  },
   sameAs: [
     "https://www.facebook.com/MPupdate.official/",
     "https://www.instagram.com/mpupdate.official/",

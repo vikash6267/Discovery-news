@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { FaSignInAlt } from "react-icons/fa";
 import logo from "@/public/logo.png";
 import SocialIcons from "./SocialIcons";
 import QrCode from "./QrCode";
@@ -14,11 +15,16 @@ export default function Header() {
     <header>
       {/* 1. red top bar */}
       <div className="bg-red-600">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-1">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-1 sm:px-4">
           <Today />
-          <Link href="/live-tv" className="flex items-center gap-1.5 rounded-full bg-red-700 px-3 py-0.5 text-xs font-extrabold tracking-wide text-white ring-1 ring-white/30 hover:bg-black sm:px-4 sm:py-1 sm:text-sm">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> LIVE
-          </Link>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <Link href="/live-tv" className="flex items-center gap-1.5 rounded-full bg-red-700 px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-white ring-1 ring-white/30 hover:bg-black sm:px-4 sm:py-1 sm:text-sm">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> LIVE
+            </Link>
+            <Link href="/admin/login" className="flex items-center gap-1 rounded-full bg-black/85 px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-yellow-300 ring-1 ring-white/30 hover:bg-black hover:text-white sm:gap-1.5 sm:px-4 sm:py-1 sm:text-sm">
+              <FaSignInAlt className="text-[11px] sm:text-xs" /> Login
+            </Link>
+          </div>
         </div>
       </div>
 

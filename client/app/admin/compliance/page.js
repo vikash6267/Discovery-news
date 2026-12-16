@@ -11,7 +11,7 @@ const Quill = dynamic(() => import("react-quill"), { ssr: false, loading: () => 
 const BLOCKS = [
   { key: "grievanceOfficer", title: "Grievance Officer", help: "नियुक्ति और सत्यापन के बाद ही भरें – सत्यापित (verified) करने पर ही वेबसाइट पर दिखेगा।", fields: [["name", "पूरा नाम *"], ["designation", "पदनाम *"], ["email", "आधिकारिक ईमेल *"], ["phone", "संपर्क नंबर"], ["address", "पता"]] },
   { key: "srb", title: "Self-Regulatory Body (SRB)", help: "सदस्यता वास्तव में मिलने के बाद ही भरें और सत्यापित करें।", fields: [["name", "संस्था का नाम *"], ["membershipRef", "सदस्यता संख्या / प्रमाण *"], ["contact", "संपर्क / ईमेल *"], ["website", "वेबसाइट"], ["appealDetails", "अपील की जानकारी"]] },
-  { key: "contactInfo", title: "Contact Us पेज की जानकारी", help: "ईमेल / फोन / पता सत्यापित होने पर ही प्रकाशित होगा।", fields: [["email", "ईमेल *"], ["phone", "फोन"], ["address", "पता"]] },
+  { key: "contactInfo", title: "Contact Us पेज की जानकारी", help: "ईमेल / फोन / पता सत्यापित होने पर ही प्रकाशित होगा।", fields: [["name", "नाम"], ["designation", "पदनाम"], ["organization", "संस्था / समूह"], ["email", "ईमेल *"], ["phone", "फोन"], ["address", "पता"]] },
 ];
 
 function BlockEditor({ block, value, onSaved }) {

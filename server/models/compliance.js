@@ -54,6 +54,9 @@ const settingsSchema = new Schema(
       verified: { type: Boolean, default: false },
     },
     contactInfo: {
+      name: { type: String, default: "" },
+      designation: { type: String, default: "" },
+      organization: { type: String, default: "" },
       email: { type: String, default: "" },
       phone: { type: String, default: "" },
       address: { type: String, default: "" },
