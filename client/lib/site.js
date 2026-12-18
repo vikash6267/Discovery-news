@@ -21,15 +21,15 @@ export const SOCIAL = [
   ...(TELEGRAM_URL ? [{ key: "telegram", label: "Telegram", url: TELEGRAM_URL, color: "bg-sky-500" }] : []),
 ];
 
-// WhatsApp number for "send us a story" (digits with country code, e.g. 919876543210). Set in .env.local.
-export const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+// WhatsApp number for "send us a story" / advertise (digits with country code, e.g. 919876543210).
+export const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "919300114006").replace(/\D/g, "");
+export const ADVERTISE_PHONE = "9300114006";
 
-// Official editorial contact details shown on /contact-us (and merged with verified compliance settings)
+// Official editorial contact details shown on /contact-us (mobile number intentionally omitted here)
 export const OFFICIAL_CONTACT = {
   name: "Brijesh Jain",
   designation: "Chief Editor",
   organization: "MP Update Group",
-  phone: "9300114006",
   email: "brijesh.jain@mpupdate.com",
 };
 

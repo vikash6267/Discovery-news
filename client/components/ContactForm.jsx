@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { API_URL } from "@/lib/site";
+import { FaPhoneAlt, FaWhatsapp } from "react-icons/fa";
+import { API_URL, ADVERTISE_PHONE, WHATSAPP_NUMBER } from "@/lib/site";
 import { Honeypot, useFormStart } from "./SpamFields";
 
 /** Contact / advertise enquiry. topic = "contact" | "advertise". Protected by honeypot + time trap + server rate limit. */
@@ -9,6 +10,9 @@ export default function ContactForm({ topic = "contact" }) {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const started = useFormStart();
+  const adWaHref = WHATSAPP_NUMBER
+    ? `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("नमस्कार MP Update, मुझे विज्ञापन के बारे में जानकारी चाहिए।")}`
+    : "";
 
   const submit = async (e) => {
     e.preventDefault();
@@ -40,6 +44,20 @@ export default function ContactForm({ topic = "contact" }) {
   }
   return (
     <form onSubmit={submit} className="relative space-y-3">
+      {topic === "advertise" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-white px-3.5 py-2.5 text-sm">
+          <div className="flex items-center gap-2 font-bold text-gray-800">
+            <FaPhoneAlt className="text-red-600" />
+            <span>सीधे संपर्क करें:</span>
+            <a href={`tel:${ADVERTISE_PHONE}`} className="text-red-600 hover:underline">{ADVERTISE_PHONE}</a>
+          </div>
+          {adWaHref && (
+            <a href={adWaHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700">
+              <FaWhatsapp size={14} /> WhatsApp पर संपर्क करें
+            </a>
+          )}
+        </div>
+      )}
       <Honeypot />
       <input name="name" required maxLength={120} placeholder={topic === "advertise" ? "आपका / कंपनी का नाम" : "आपका नाम"} className={field} />
       <div className="grid gap-3 sm:grid-cols-2">

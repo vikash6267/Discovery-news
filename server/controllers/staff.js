@@ -51,7 +51,7 @@ exports.listNews = async (req, res) => {
         .populate("subcategory", "name")
         .populate("submittedBy", "name role district")
         .populate("author", "name role district")
-        .sort({ createdAt: -1 })
+        .sort({ publish: -1, createdAt: -1 })
         .skip(skip)
         .limit(parseInt(limit))
         .lean(),

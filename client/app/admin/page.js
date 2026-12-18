@@ -72,7 +72,7 @@ export default function Dashboard() {
               <Link key={n._id} href={`/admin/news/${n._id}`} className="flex items-start justify-between gap-3 py-3 hover:bg-gray-50">
                 <div className="min-w-0">
                   <p className="line-clamp-2 font-semibold leading-snug">{n.title}</p>
-                  <p className="mt-1 text-xs text-gray-500">{n.category?.name} · {fmtDate(n.createdAt)}</p>
+                  <p className="mt-1 text-xs text-gray-500">{n.category?.name} · {fmtDate(n.status === "approved" ? (n.publish || n.createdAt) : n.createdAt)}</p>
                 </div>
                 <StatusBadge status={n.status} />
               </Link>

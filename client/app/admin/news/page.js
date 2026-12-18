@@ -78,7 +78,7 @@ function NewsList() {
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
                   {n.status === "approved" && new Date(n.publish) > new Date() ? <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-700">शेड्यूल्ड · {fmtDate(n.publish)}</span> : <StatusBadge status={n.status} />}
                   <span>{n.category?.name}{n.subcategory?.name ? ` › ${n.subcategory.name}` : ""}</span>
-                  <span>{fmtDate(n.createdAt)}</span>
+                  <span>{fmtDate(n.status === "approved" ? (n.publish || n.createdAt) : n.createdAt)}</span>
                   {(n.submittedBy || n.author)?.name && <span>✍ {(n.submittedBy || n.author).name}</span>}
                   <span>👁 {n.view ?? 0}</span>
                 </p>

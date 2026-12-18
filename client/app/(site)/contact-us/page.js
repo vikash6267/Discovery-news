@@ -14,7 +14,6 @@ export default async function ContactPage() {
     name: contact?.name || OFFICIAL_CONTACT.name,
     designation: contact?.designation || OFFICIAL_CONTACT.designation,
     organization: contact?.organization || OFFICIAL_CONTACT.organization,
-    phone: contact?.phone || OFFICIAL_CONTACT.phone,
     email: contact?.email || OFFICIAL_CONTACT.email,
     address: contact?.address || "",
   };
@@ -29,9 +28,6 @@ export default async function ContactPage() {
             <p className="font-semibold text-gray-600">
               {[info.designation, info.organization].filter(Boolean).join(" · ")}
             </p>
-          )}
-          {info.phone && (
-            <p>📞 <a className="font-bold text-red-600 hover:underline" href={`tel:${info.phone}`}>{info.phone}</a></p>
           )}
           {info.email && (
             <p>✉ <a className="font-bold text-red-600 hover:underline" href={`mailto:${info.email}`}>{info.email}</a></p>

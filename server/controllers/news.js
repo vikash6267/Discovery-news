@@ -339,7 +339,7 @@ const updateNewsById = async (req, res) => {
     const publishAt = canPublish ? parsePublishAt(req.body.publishAt) : null;
     if (isDraft) {
       updatedFields.status = "draft";
-      if (publishAt) updatedFields.publish = publishAt;
+      updatedFields.publish = publishAt || new Date();
     } else if (existing.status === "draft") {
       // the draft is finished: editors publish it (or schedule it), writers send it to the editor
       updatedFields.status = canPublish ? "approved" : "pending";
@@ -353,6 +353,13 @@ const updateNewsById = async (req, res) => {
       // A writer's edit sends the story back to the editor.
       updatedFields.status = "pending";
       updatedFields.rejectReason = undefined;
+    } else if (existing.status !== "approved") {
+      // Publishing a pending or rejected story sets its publish date/time to now unless scheduled
+      updatedFields.status = "approved";
+      updatedFields.rejectReason = undefined;
+      updatedFields.approvedBy = me._id;
+      updatedFields.approvedAt = new Date();
+      updatedFields.publish = publishAt || new Date();
     } else if (publishAt) {
       updatedFields.publish = publishAt;
     }

@@ -47,7 +47,6 @@ export const orgJsonLd = () => ({
   contactPoint: {
     "@type": "ContactPoint",
     contactType: "editorial",
-    telephone: `+91-${OFFICIAL_CONTACT.phone}`,
     email: OFFICIAL_CONTACT.email,
     areaServed: "IN",
     availableLanguage: ["hi", "en"],
