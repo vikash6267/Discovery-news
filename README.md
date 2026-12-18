@@ -5,7 +5,7 @@
 | `client/` | **Next.js 14** – public website + `/admin` panel in one app (deploy on Vercel, Root Directory = `client`) |
 | `server/` | **Express + MongoDB API** – roles, editorial approval, public read APIs (deploy on VPS: `server/deploy/DEPLOY.md`) |
 
-## Environment
+## Environment 
 
 `client/.env.example` → set in Vercel:
 - `NEXT_PUBLIC_SITE_URL` = `https://www.mpupdate.com`
